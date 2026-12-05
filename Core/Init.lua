@@ -39,7 +39,7 @@ ns.ACTIVE_LANG   = ns.CLIENT_LANG
 ns.IS_KO         = ns.CLIENT_KO
 ns.LI            = ns.IS_KO and 1 or 2
 
--- Recipe tuple indices (1..17)
+-- Recipe tuple indices (1..18)
 ns.R_SPELL   = 1
 ns.R_ITEM    = 2
 ns.R_CAT     = 3
@@ -57,12 +57,16 @@ ns.R_DESC_KO = 14
 ns.R_DESC_EN = 15
 ns.R_SRC_KO  = 16
 ns.R_SRC_EN  = 17
+ns.R_TOOLS   = 18   -- tools the recipe needs (keys of ns.Tools; nil: none)
+ns.R_REP     = 19   -- reputation the recipe item needs {faction (ns.Factions), standing 3-7}; nil: none
 
 -- Bitwise recipe flags
 ns.F_NEW      = 1
 ns.F_TRAINER  = 2
 ns.F_ALLIANCE = 4
 ns.F_HORDE    = 8
+ns.F_REP      = 16  -- needs a reputation (R_REP, or a standing in the source text)
+ns.F_COST     = 32  -- the shop asks a currency or token items besides gold
 
 function CoreConfig.HasBitwiseRecipeFlag(recipeRow, flagMask)
     return bitBand(recipeRow[8] or 0, flagMask) ~= 0

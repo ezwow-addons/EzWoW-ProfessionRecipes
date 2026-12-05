@@ -61,6 +61,8 @@ local function useSharedRecipes(D)
     ns.Data = profs
     itemNames = names
     ns.ItemNames = names
+    if type(m.tools) == "table" then ns.Tools = m.tools end
+    if type(m.factions) == "table" then ns.Factions = m.factions end
     recipeProfessionMap, reagentLookupIndex = nil, nil
     RecipeCatalogIndex.namesVersion = RecipeCatalogIndex.namesVersion + 1
     notifyDataChanged()
@@ -172,8 +174,16 @@ function RecipeCatalogIndex.resolveItemIcon(id, fallback)
     return 134400 
 end
 
+-- (the client lets go of item data now and then: the quality read last stays, or the name's colour flips to
+--  the gold fallback for a moment - 2026-12-04 user's video of the recipe window)
+local qualityCache = {}
 function RecipeCatalogIndex.resolveQualityHex(id)
     local priorityQueue = id and id > 0 and resolveItemQualityByID(id)
+    if type(priorityQueue) == "number" then
+        qualityCache[id] = priorityQueue
+    elseif id then
+        priorityQueue = qualityCache[id]
+    end
     if priorityQueue and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[priorityQueue] then
         return ITEM_QUALITY_COLORS[priorityQueue].hex
     end

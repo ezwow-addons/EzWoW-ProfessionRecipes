@@ -33,6 +33,7 @@ Libs\EzWoWShare\Share.lua
 Libs\EzWoWWaypointArrow\WaypointArrow.lua
 Data\RecipeData.lua
 Data\VendorPrices.lua
+Data\FavorCrates.lua
 Core\Init.lua
 Core\UIKit.lua
 Core\Locales.lua
@@ -41,6 +42,7 @@ Modules\QuickAction.lua
 UI\RecipeBrowser.lua
 Modules\RecipeStatus.lua
 Modules\Leveling.lua
+Modules\Favor.lua
 UI\LevelingPanel.lua
 UI\LanguageDropdown.lua
 UI\OptionsWindow.lua

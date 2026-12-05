@@ -41,14 +41,16 @@ WoW Forever (`Interface: 16001`) · `/ezpr`
 |---|---|---|
 | ① | 전문 기술 전환 바 / 탭 | 단독 창에서는 왼쪽 아이콘으로 12개 전문 기술을 오갑니다. 기본 전문 기술 창을 열면 같은 탭이 창 옆(왼쪽·아래·오른쪽 선택)에 붙고, **두루마리 아이콘 탭**은 지금 열린 전문 기술에서 **아직 배우지 않은 제조법**만 모아 보여 줍니다. |
 | ② | 검색 | 한·영 제조법 이름, 재료 이름, 배우는 지역, 주문/아이템 ID로 찾습니다. |
-| ③ | 필터 ▼ | 포에버 신규만 · 숙련 225 이하만 · 배운 것 숨기기 · 지금 배울 수 있는 것만 · 모든 전문 기술에서 검색 · 다른 진영 제조법 숨기기 · 획득처 모르는 제조법 숨기기 (배우는 곳이 게임에서 확인되지 않은 제조법은 이름 뒤에 "(획득처 미확인)", 한국어 이름이 없는 미출시 제조법은 목록에 나오지 않음) |
-| ④ | 제조법 목록 | 분류별로 접고 펼칩니다. 오른쪽 숫자는 필요 숙련도이며 내 숙련 기준 색(빨강 배울 수 없음 · 주황 · 노랑 · 초록 · 회색)으로 표시됩니다. 이름 뒤 `*`는 포에버 신규 제조법입니다. |
-| ⑤ | 상세 정보 | 숙련 단계(주황/노랑/초록/회색), 제작 수량, 배우는 곳(교관, 진영별 판매 상인과 좌표 · 상인의 호의 가격, 드랍 지역, 퀘스트), 재료와 개수. EzWoW 사용자가 게임에서 확인한 교관과 도안 상점·드롭도 “교관 (게임에서 확인)”·“판매 (게임에서 확인)”·“드롭 (게임에서 확인)”으로 나옵니다. |
+| ③ | 필터 ▼ | 즐겨찾기만 · 이득 나는 것만(이득 큰 순) · 포에버 신규만 · 주화로 사는 것만(상인의 호의 등) · 평판이 필요한 것만 · 숙련 225 이하만 · 배운 것 숨기기 · 지금 배울 수 있는 것만 · 모든 전문 기술에서 검색 · 다른 진영 제조법 숨기기 · 획득처 모르는 제조법 숨기기 (배우는 곳이 게임에서 확인되지 않은 제조법은 이름 뒤에 "(획득처 미확인)", 한국어 이름이 없는 미출시 제조법은 목록에 나오지 않음) |
+| ④ | 제조법 목록 | 분류별로 접고 펼칩니다. 오른쪽 숫자는 필요 숙련도이며 내 숙련 기준 색(빨강 배울 수 없음 · 주황 · 노랑 · 초록 · 회색)으로 표시됩니다. 이름 뒤 `*`는 포에버 신규 제조법입니다. 왼쪽 **별**을 누르면 맨 위 **즐겨찾기** 묶음에 모입니다. 경매장에서 재료를 사서 만들어 팔면 남는 제조법은 숫자 앞에 **초록색 이득**(예: `+1g 20s`)이 나옵니다. |
+| ⑤ | 상세 정보 | 숙련 단계(주황/노랑/초록/회색), 제작 수량, 배우는 곳(교관, 진영별 판매 상인과 좌표 · 상인의 호의 가격, 드랍 지역, 퀘스트), 재료와 개수. EzWoW 사용자가 게임에서 확인한 교관과 도안 상점·드롭도 “교관 (게임에서 확인)”·“판매 (게임에서 확인)”·“드롭 (게임에서 확인)”으로 나옵니다. 경매장 시세로 한 번 만들 때의 **제작 이득/손해**(판매가에서 수수료 5%를 뺀 값 · 재료비)와, 상인의 호의로 사는 도안은 **호의 얻는 법**도 나옵니다. |
 | ⑥ | 지도에서 찾기 | `EzWoW - Map Finder`로 도안 판매 상인 · 전문가 · 퀘스트 · 획득처를 월드맵에서 찾습니다. 목록의 제조법이나 재료를 **우클릭**해도 같습니다. 배우는 곳에 좌표가 있으면 그 자리에 웨이포인트를 찍고 화면에 방향 화살표(판매자 이름 표시)가 뜹니다. 위치가 없는 제조법은 채팅창에 획득처를 알려 줍니다. |
 | ⑦ | 재료 툴팁 | 가방·상점 아이템 툴팁에 그 재료가 쓰이는 제조법 수를 전문 기술별로 표시합니다. **Shift**를 누르면 제조법 이름과 숙련도 목록이 나옵니다. |
 | ⑧ | 제조법 아이템 툴팁 | 도안·제조법 아이템 툴팁에 **배움 / 배울 수 있음 (숙련 N 필요) / 숙련 부족**과, 이미 배운 **내 다른 캐릭터**(이름 성, 직업 색)를 표시합니다. 각 캐릭터로 전문 기술 창을 한 번 열면 배운 제조법이 저장됩니다. |
 
-**제작 비용 툴팁**: 제조법으로 만드는 아이템(물약·붕대·옷감 등)의 툴팁에 `제작 비용: 재료값 · 경매장 가격 (제작이 얼마 쌈/비쌈)`이 나옵니다. 재료값은 경매장 시세(상점이 더 싸면 상점 가격)로 더하고, 한 번에 여러 개 만드는 제조법은 1개 값으로 나눕니다. 시세가 없는 재료가 있으면 `이상 (시세 없는 재료 N)`이 붙습니다. 그 전문 기술이 없는 캐릭터에도 보이며, 설정 창 ④ 아래에서 끌 수 있습니다.
+**제작 비용 툴팁**: 제조법으로 만드는 아이템(물약·붕대·옷감 등)의 툴팁에 `제작 비용: 재료값 · 경매장 가격 (제작이 얼마 쌈/비쌈)`이 나옵니다. 재료값은 경매장 시세(상점이 더 싸면 상점 가격)로 더하고, 한 번에 여러 개 만드는 제조법은 1개 값으로 나눕니다. 시세가 없는 재료가 있으면 `이상 (시세 없는 재료 N)`이 붙습니다. 마법부여처럼 아이템이 없는 제조법은 전문 기술 창 제조법 목록의 주문 툴팁과 제조법 상세에 한 번 만드는 재료값이 나옵니다. 평판이 필요한 제조법은 상세에 `평판: 세력 - 등급 (지금 등급)`이 나옵니다. 그 전문 기술이 없는 캐릭터에도 보이며, 설정 창 ④ 아래에서 끌 수 있습니다.
+
+**상인의 호의**: 호의로 사는 도안은 경매장의 **잘못 놓인 보급품** 상자에 가장 싼 물품 묶음을 채워 반납하는 길 가운데 호의 1당 가장 싼 것과, 지금 가진 호의를 뺀 필요한 상자 수 · 비용을 보여 줍니다. **[호의 얻는 법]** 단추에 마우스를 올리면 상자별 비용 · 받는 호의가 나오고(내 레벨로 반납할 수 없는 상자는 회색), 누르면 반납 NPC를 지도에서 찾습니다. 상자 하나에 받는 호의는 반납할 때 게임에서 읽어 맞춥니다.
 
 툴팁에 이 애드온이 줄을 추가하면 그 아래 오른쪽에 `EzWoW - Profession Recipes`가 작은 회색 글씨로 한 번만 표시됩니다.
 
@@ -60,7 +62,9 @@ WoW Forever (`Interface: 16001`) · `/ezpr`
 - **단계마다 자세히**: 위쪽 막대에 지금 숙련도 · 배운 단계 상한 · 목표가, 요약 줄에 예상 제작 횟수 · 경매장/상점 비용 · 보유 재료로 아낀 금액이 나옵니다. 단계 아래 줄에는 한 번에 드는 재료, 노랑·초록으로 바뀌는 숙련도, 지금 가방 재료로 만들 수 있는 횟수, 오를 확률(시작 → 끝)이 나옵니다. 툴팁에는 이 단계 재료 합계와 보유량, 배우는 곳(게임에서 확인한 상급자 포함)이 나오고, 오른쪽 클릭하면 배우는 곳을 지도에서 찾습니다.
 - **장보기 목록**: 경로 전체에 필요한 재료 합계에서 가방·은행에 있는 것을 빼고, `직접 만들기 · 경매장에서 사기 · 상점에서 사기 · 시세 없음 · 가방·은행에 충분함`으로 나눠 살 개수 · 개당 가격 · 소계를 보여 줍니다. 툴팁에는 쓰이는 단계, 시세를 읽은 시각, 파는 상인(게임에서 확인)이 나옵니다. 두루마리처럼 같은 전문 기술로 만드는 편이 싼 재료는 `만들기`로 나오고, 앞 단계에서 만든 것은 뒤 단계에 먼저 씁니다.
 - **경매장 시세**: 경매장을 열 때 모은 최저 즉시 구매가로 계산합니다(EzWoW - Tooltip이나 EzWoW - Bags가 있으면 그 시세를 쓰고, 없으면 이 애드온이 직접 읽음). 상점에서 파는 재료는 상점가가 더 싸면 상점가로 셉니다.
-- **전문 기술 창 연동**: 단계를 누르거나 맨 아래 **다음** 버튼을 누르면 전문 기술 창에서 그 제조법을 고르고 만들 개수를 채웁니다. 숙련도가 오르거나 가방이 바뀌면 바로 다시 계산합니다.
+- **전문 기술 창 연동**: 단계를 누르거나 **다음** 버튼을 누르면 전문 기술 창에서 그 제조법을 고르고 만들 개수를 채웁니다. 숙련도가 오르거나 가방이 바뀌면 바로 다시 계산합니다.
+- **필요한 도구 먼저**: 마법막대·대장장이 망치 같은 도구가 필요한 단계인데 가방과 은행에 그 도구(더 좋은 마법막대도 됨)가 없으면, 그 단계 바로 앞에 도구를 하나 만드는 단계가 들어갑니다. 만들 수 있는 제조법이 없으면 장보기 목록에 도구가 들어가고 단계 위에 안내가 나옵니다. 도구가 없는 동안은 도구 만들기가 지금 단계입니다.
+- **한 번 눌러 만들기**: 맨 아래 **만들기** 버튼을 누를 때마다 지금 단계의 제조법을 만듭니다. 물건은 남은 개수를 한 번에 만들고, 마법부여는 한 번씩 겁니다. 마법부여 대상은 전문 기술 창의 `선택 대상`에서 고른 물건이고, 고르지 않았으면 지난번 물건이나 가방에서 귀속된 가장 싼 물건(착용 장비 제외)에 겁니다. 같은 마법부여를 덮어쓸지 묻는 창은 다음 누름이 '예'를 누릅니다(다른 마법부여면 직접 누름). 옆의 **단축키 정하기**로 키나 마우스 휠을 정하면, 이 창이 전문 기술 창 옆에 열려 있는 동안만 그 키 하나로 계속 만들 수 있습니다(닫으면 원래 키로 돌아옴, 오른쪽 클릭으로 지움). 한 번 누를 때 한 번씩만 만들고 저절로 반복하지는 않습니다.
 
 #### 원클릭 아이템 실행 (기본 `Alt`)
 
@@ -155,14 +159,16 @@ Professions: Alchemy · Blacksmithing · Enchanting · Engineering · Leatherwor
 |---|---|---|
 | ① | Profession switcher / tabs | In the standalone window the icons on the left switch between the 12 professions. With the default profession window open, the same tabs attach to its side (left, bottom or right); the **scroll tab** lists only the **recipes you have not learned yet** in the open profession. |
 | ② | Search | By Korean/English recipe name, reagent name, zone, spell or item ID. |
-| ③ | Filter ▼ | Forever new only · Skill 225 or less · Hide learned · Learnable now only · Search all professions · Hide other faction's recipes · Hide recipes with no known source (recipes with no confirmed way to learn them carry "(source unknown)"; unreleased ones without a Korean name are not listed) |
-| ④ | Recipe list | Fold by category. The number is the required skill, coloured against your skill (red not yet · orange · yellow · green · grey). `*` after the name marks a Forever-new recipe. |
-| ⑤ | Details | Skill steps (orange/yellow/green/grey), quantity created, where to learn (trainer, faction vendors with coordinates and Merchant's Favor price, drop zones, quests) and reagents. Trainers, recipe shops and drops EzWoW users saw in the game show as “Taught in the game”, “Sold in the game” and “Dropped in the game”. |
+| ③ | Filter ▼ | Favorites only · Profitable only (most profit first) · Forever new only · Bought with currency only (Merchant's Favor and the like) · Needs reputation only · Skill 225 or less · Hide learned · Learnable now only · Search all professions · Hide other faction's recipes · Hide recipes with no known source (recipes with no confirmed way to learn them carry "(source unknown)"; unreleased ones without a Korean name are not listed) |
+| ④ | Recipe list | Fold by category. The number is the required skill, coloured against your skill (red not yet · orange · yellow · green · grey). `*` after the name marks a Forever-new recipe. Click the **star** on the left to gather a recipe under **Favorites** at the top. Recipes that make money when you buy the reagents and sell the result at the auction house show the **profit in green** before the number (e.g. `+1g 20s`). |
+| ⑤ | Details | Skill steps (orange/yellow/green/grey), quantity created, where to learn (trainer, faction vendors with coordinates and Merchant's Favor price, drop zones, quests) and reagents. Trainers, recipe shops and drops EzWoW users saw in the game show as “Taught in the game”, “Sold in the game” and “Dropped in the game”. Also the **craft profit / loss** of one craft at auction prices (sale less the 5% cut · reagents) and, for recipes paid with Merchant's Favor, **how to get the favor**. |
 | ⑥ | Find on Map | Uses `EzWoW - Map Finder` to show recipe vendors, trainers, quests and sources on the World Map. **Right-clicking** a recipe or reagent does the same. When the place to learn has coordinates, a waypoint goes there and a direction arrow shows the seller's name; recipes with no place get their source in chat. |
 | ⑦ | Reagent tooltip | Bag and vendor tooltips show how many recipes per profession use the item. Hold **Shift** for recipe names and skill levels. |
 | ⑧ | Recipe item tooltip | Recipe items show **Learned / Can learn (requires skill N) / Skill too low** and which of **your other characters** already know it (first name and surname, class colour). Open the profession window once on each character to save its learned recipes. |
 
-**Craft cost tooltip**: items a recipe makes (potions, bandages, cloth and more) show `Craft cost: reagents · Auction price (crafting saves / costs more)`. Reagents count at auction prices (vendor price when lower), and recipes that make several are divided per item. Reagents without a price add `or more (N reagents without a price)`. It shows on every character, with or without the profession, and can be turned off under ④ in the settings.
+**Craft cost tooltip**: items a recipe makes (potions, bandages, cloth and more) show `Craft cost: reagents · Auction price (crafting saves / costs more)`. Reagents count at auction prices (vendor price when lower), and recipes that make several are divided per item. Reagents without a price add `or more (N reagents without a price)`. Recipes that make no item (enchants) show the reagent cost of one craft on their spell tooltip in the profession window's recipe list and in the recipe details. Recipes that need a reputation show `Reputation: faction - standing (now standing)` in the details. It shows on every character, with or without the profession, and can be turned off under ④ in the settings.
+
+**Merchant's Favor**: recipes paid with favor show the cheapest way per favor to earn it — a **waylaid crate** from the auction house filled with its cheapest bundle and handed in — and the crates and cost needed for the favor you still lack. Hover **[Get favor]** for every crate's cost and favor (crates your level cannot hand in yet are grey); click it to find the trade representative on the map. The favor a crate gives is read from the game when you hand one in.
 
 When this addon adds lines to a tooltip, `EzWoW - Profession Recipes` appears once below them on the right in small grey text.
 
@@ -174,7 +180,9 @@ The **Level up tab** (green + icon) beside the profession window opens a window 
 - **Step details**: a bar with your skill, training cap and target, and a summary (about how many crafts, auction / vendor cost, what your bags save). Under each step: the materials of one craft, where it turns yellow / green, how many your bags allow now and the skill-up chance (start → end). The tooltip lists the step's materials with what you have and where to learn it (trainers seen in the game too); right-click finds that on the map.
 - **Shopping list**: the materials for the whole path, less what your bags and bank hold, grouped as `Make · Buy at the auction house · Buy from vendors · No price · Enough in bags and bank` with the count, price each and subtotals. The tooltip shows the steps that use it, when the price was read and the vendors seen selling it. Materials the same profession makes for less (bolts of cloth) show as `make`, and what an earlier step made is used first.
 - **Auction prices**: the lowest buyout read when the auction house is open (EzWoW - Tooltip's or EzWoW - Bags' prices when installed, otherwise this addon reads them). Vendor materials count at the vendor price when that is lower.
-- **Profession window**: clicking a step, or the **Next** button at the bottom, picks the recipe in the profession window and fills in the count. It recalculates as your skill rises or your bags change.
+- **Profession window**: clicking a step, or the **Next** button, picks the recipe in the profession window and fills in the count. It recalculates as your skill rises or your bags change.
+- **Tools first**: when a step needs a tool (an enchanting rod, a blacksmith hammer ...) and neither the bags nor the bank hold one (a better rod also counts), a step that makes one comes right before it. Without a recipe for it, the tool goes on the shopping list with a note above the step. While the tool is missing, making it is the current step.
+- **One press, one craft**: each press of **Craft** at the bottom makes the current step's recipe: items all the step still needs at once, enchants one at a time. An enchant goes on the item picked as the target in the profession window; without one, on the last item or the cheapest bound item in the bags (never worn gear). When the game asks to replace the same enchant, the next press says yes (a different enchant you answer yourself). **Set a key** beside it takes a key or the mouse wheel that presses Craft only while this window is open beside the profession window (closed, the key works as before; right-click clears it). Each press crafts once; nothing repeats by itself.
 
 #### One-click item actions (default `Alt`)
 

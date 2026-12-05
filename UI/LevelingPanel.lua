@@ -96,6 +96,27 @@ local TEXT = {
     steps = { "단계", "Steps", "Schritte", "Étapes", "Pasos", "Шаги", "步骤", "步驟" },
     shopping = { "장보기", "Shopping list", "Einkaufsliste", "Liste de courses", "Lista de compra", "Список покупок", "购物清单", "購物清單" },
     learnTag = { "배우기", "learn", "lernen", "apprendre", "aprender", "изучить", "学习", "學習" },
+    toolTag = { "도구", "tool", "Werkzeug", "outil", "herramienta", "инструмент", "工具", "工具" },
+    tipTool = {
+        "다음 단계 %s에 필요한 도구입니다. 하나만 만들어 가방에 두면 계속 씁니다.",
+        "A tool the next step, %s, needs. Make one and keep it in your bags.",
+        "Ein Werkzeug für den nächsten Schritt, %s. Eins herstellen und in den Taschen behalten.",
+        "Un outil requis par l'étape suivante, %s. Fabriquez-en un et gardez-le dans vos sacs.",
+        "Una herramienta que necesita el siguiente paso, %s. Fabrica una y guárdala en las bolsas.",
+        "Инструмент для следующего шага, %s. Создайте один и держите в сумках.",
+        "下一步 %s 需要的工具。制作一个放在背包里即可。",
+        "下一步 %s 需要的工具。製作一個放在背包裡即可。",
+    },
+    toolBuy = {
+        "필요한 도구: %s (사서 가방에 두세요)",
+        "Tool needed: %s (buy one, keep it in your bags)",
+        "Benötigtes Werkzeug: %s (kaufen, in den Taschen behalten)",
+        "Outil requis : %s (à acheter, à garder dans les sacs)",
+        "Herramienta necesaria: %s (cómprala y guárdala en las bolsas)",
+        "Нужен инструмент: %s (купите и держите в сумках)",
+        "需要工具：%s（购买后放在背包里）",
+        "需要工具：%s（購買後放在背包裡）",
+    },
     obtainTag = { "도안 구하기", "get recipe", "Rezept besorgen", "obtenir la recette", "conseguir receta", "добыть рецепт", "获取配方", "取得配方" },
     obtainTip = {
         "상급자에게 배울 제조법으로는 오르지 않는 구간이라, 상점·드롭 도안을 구해야 합니다.",
@@ -174,6 +195,64 @@ local TEXT = {
     total = { "합계 %s", "Total %s", "Summe %s", "Total %s", "Total %s", "Итого %s", "合计 %s", "合計 %s" },
     totalUnknown = { "합계 %s (시세 없는 재료 %d개 빼고)", "Total %s (%d without a price left out)", "Summe %s (%d ohne Preis nicht gezählt)", "Total %s (%d sans prix non comptés)", "Total %s (%d sin precio no incluidos)", "Итого %s (%d без цены не учтены)", "合计 %s（%d 种无价格未计）", "合計 %s（%d 種無價格未計）" },
     next = { "다음: %s ×%d 고르기", "Next: pick %s ×%d", "Weiter: %s ×%d wählen", "Suivant : %s ×%d", "Siguiente: %s ×%d", "Далее: %s ×%d", "下一步：选择 %s ×%d", "下一步：選擇 %s ×%d" },
+    craft = { "만들기 ×%d", "Craft ×%d", "Herstellen ×%d", "Fabriquer ×%d", "Fabricar ×%d", "Создать ×%d", "制作 ×%d", "製作 ×%d" },
+    craftEnchant = { "마법부여 걸기 (%d번 남음)", "Enchant (%d to go)", "Verzaubern (noch %d)", "Enchanter (encore %d)", "Encantar (faltan %d)", "Зачаровать (ещё %d)", "附魔（还需 %d 次）", "附魔（還需 %d 次）" },
+    craftNone = { "만들 제조법 없음", "Nothing to craft", "Nichts herzustellen", "Rien à fabriquer", "Nada que fabricar", "Нечего создавать", "没有可制作的配方", "沒有可製作的配方" },
+    craftTip = {
+        "누를 때마다 지금 단계의 제조법을 만듭니다. 물건은 남은 개수를 한 번에, 마법부여는 한 번씩 겁니다.",
+        "Each press crafts the current step's recipe: items all the step still needs at once, enchants one at a time.",
+        "Jeder Druck stellt das Rezept des aktuellen Schritts her: Gegenstände alle noch nötigen auf einmal, Verzauberungen einzeln.",
+        "Chaque clic fabrique la recette de l'étape : les objets tous d'un coup, les enchantements un par un.",
+        "Cada pulsación fabrica la receta del paso actual: los objetos todos de una vez, los encantamientos uno a uno.",
+        "Каждое нажатие создаёт рецепт текущего шага: предметы — все нужные сразу, чары — по одному.",
+        "每按一次制作当前步骤的配方：物品一次做完所需数量，附魔每次一次。",
+        "每按一次製作目前步驟的配方：物品一次做完所需數量，附魔每次一次。",
+    },
+    craftTipEnchant = {
+        "마법부여는 전문 기술 창의 '선택 대상'에 고른 물건에 겁니다. 고른 것이 없으면 지난번 물건, 그것도 없으면 가방에서 귀속된 가장 싼 물건에 겁니다(착용 장비 제외). 같은 마법부여를 덮어쓸지 묻는 창은 다음 누름이 '예'를 누릅니다.",
+        "Enchants go on the item picked as the target in the profession window; without one, on the last item, else on the cheapest bound item in the bags (never worn gear). When the game asks to replace the same enchant, the next press says yes.",
+        "Verzauberungen kommen auf den im Berufsfenster gewählten Gegenstand; sonst auf den letzten, sonst auf den billigsten gebundenen Gegenstand in den Taschen (nie getragene Ausrüstung). Fragt das Spiel, dieselbe Verzauberung zu ersetzen, sagt der nächste Druck Ja.",
+        "Les enchantements vont sur l'objet choisi comme cible dans la fenêtre de métier ; sinon sur le dernier, sinon sur l'objet lié le moins cher des sacs (jamais l'équipement porté). Quand le jeu demande de remplacer le même enchantement, le clic suivant répond oui.",
+        "Los encantamientos van al objeto elegido como objetivo en la ventana de profesión; si no hay, al último, y si no, al objeto ligado más barato de las bolsas (nunca equipo puesto). Si el juego pide reemplazar el mismo encantamiento, la siguiente pulsación dice sí.",
+        "Чары накладываются на предмет, выбранный целью в окне профессии; иначе на прошлый, иначе на самый дешёвый привязанный предмет в сумках (не на надетое). Если игра спросит о замене тех же чар, следующее нажатие ответит «да».",
+        "附魔施加在专业窗口中选为目标的物品上；没有则用上次的物品，再没有则用背包中最便宜的已绑定物品（不用身上装备）。游戏询问是否替换相同附魔时，下一次按下即确认。",
+        "附魔施加在專業視窗中選為目標的物品上；沒有則用上次的物品，再沒有則用背包中最便宜的已綁定物品（不用身上裝備）。遊戲詢問是否替換相同附魔時，下一次按下即確認。",
+    },
+    craftTarget = { "대상: %s", "Target: %s", "Ziel: %s", "Cible : %s", "Objetivo: %s", "Цель: %s", "目标：%s", "目標：%s" },
+    craftNoTarget = {
+        "마법부여할 귀속 물건이 가방에 없습니다. 전문 기술 창의 '선택 대상'에서 물건을 고르세요.",
+        "No bound item for the enchant in the bags. Pick one as the target in the profession window.",
+        "Kein gebundener Gegenstand für die Verzauberung in den Taschen. Wähle im Berufsfenster ein Ziel.",
+        "Aucun objet lié à enchanter dans les sacs. Choisissez une cible dans la fenêtre de métier.",
+        "No hay objeto ligado para el encantamiento en las bolsas. Elige un objetivo en la ventana de profesión.",
+        "В сумках нет привязанного предмета для чар. Выберите цель в окне профессии.",
+        "背包中没有可附魔的已绑定物品。请在专业窗口中选择目标。",
+        "背包中沒有可附魔的已綁定物品。請在專業視窗中選擇目標。",
+    },
+    craftAskOther = {
+        "다른 마법부여를 덮어쓸지 묻는 창은 직접 눌러 주세요.",
+        "The game asks to replace a different enchant: answer it yourself.",
+        "Das Spiel fragt, eine andere Verzauberung zu ersetzen: bitte selbst antworten.",
+        "Le jeu demande de remplacer un autre enchantement : répondez vous-même.",
+        "El juego pide reemplazar otro encantamiento: responde tú.",
+        "Игра спрашивает о замене других чар: ответьте сами.",
+        "游戏询问是否替换其他附魔：请自行确认。",
+        "遊戲詢問是否替換其他附魔：請自行確認。",
+    },
+    craftNoMats = { "재료가 모자랍니다.", "Not enough reagents.", "Nicht genug Reagenzien.", "Pas assez de composants.", "No hay suficientes componentes.", "Не хватает реагентов.", "材料不足。", "材料不足。" },
+    key = { "키: %s", "Key: %s", "Taste: %s", "Touche : %s", "Tecla: %s", "Клавиша: %s", "按键：%s", "按鍵：%s" },
+    keyNone = { "단축키 정하기", "Set a key", "Taste festlegen", "Choisir une touche", "Elegir tecla", "Задать клавишу", "设置按键", "設定按鍵" },
+    keyWait = { "키를 누르세요", "Press a key", "Taste drücken", "Appuyez sur une touche", "Pulsa una tecla", "Нажмите клавишу", "请按键", "請按鍵" },
+    keyTip = {
+        "누른 뒤 키를 누르거나 마우스 휠을 굴리면 [만들기] 단축키가 됩니다. 이 창이 전문 기술 창 옆에 열려 있는 동안만 쓰이고, 닫으면 그 키는 원래대로 돌아옵니다. 오른쪽 클릭: 지우기 · Esc: 취소",
+        "Click, then press a key or roll the mouse wheel: it presses [Craft]. Only while this window is open beside the profession window; closed, the key does what it did before. Right-click: clear · Esc: cancel",
+        "Klicken, dann eine Taste drücken oder das Mausrad drehen: sie drückt [Herstellen]. Nur solange dieses Fenster neben dem Berufsfenster offen ist; danach wieder wie vorher. Rechtsklick: löschen · Esc: abbrechen",
+        "Cliquez, puis appuyez sur une touche ou tournez la molette : elle appuie sur [Fabriquer]. Seulement tant que cette fenêtre est ouverte à côté de la fenêtre de métier ; ensuite la touche refait comme avant. Clic droit : effacer · Échap : annuler",
+        "Haz clic y pulsa una tecla o gira la rueda: pulsará [Fabricar]. Solo mientras esta ventana esté abierta junto a la de profesión; al cerrarla la tecla vuelve a lo de antes. Clic derecho: borrar · Esc: cancelar",
+        "Щёлкните, затем нажмите клавишу или прокрутите колесо: она будет нажимать [Создать]. Только пока это окно открыто рядом с окном профессии; потом клавиша работает как раньше. Правый щелчок: очистить · Esc: отмена",
+        "点击后按一个键或滚动鼠标滚轮：该键会按下[制作]。仅在本窗口开在专业窗口旁时生效；关闭后恢复原功能。右键：清除 · Esc：取消",
+        "點擊後按一個鍵或滾動滑鼠滾輪：該鍵會按下[製作]。僅在本視窗開在專業視窗旁時生效；關閉後恢復原功能。右鍵：清除 · Esc：取消",
+    },
     nextNone = { "고를 제조법 없음", "Nothing to pick", "Nichts zu wählen", "Rien à choisir", "Nada que elegir", "Нечего выбрать", "没有可选配方", "沒有可選配方" },
     nextTip = {
         "전문 기술 창에서 이 제조법을 고르고 만들 개수를 채웁니다.",
@@ -221,6 +300,7 @@ local TEXT = {
     tipCost = { "예상 비용 %s", "Expected cost %s", "Erwartete Kosten %s", "Coût prévu %s", "Coste previsto %s", "Ожидаемая цена %s", "预计花费 %s", "預計花費 %s" },
     tipPer = { "한 번에 드는 재료", "Materials per craft", "Material pro Herstellung", "Composants par fabrication", "Materiales por fabricación", "Материалы за раз", "每次所需材料", "每次所需材料" },
     tipStepMats = { "이 단계 재료 (보유)", "Materials for this step (have)", "Material für diesen Schritt (hast)", "Composants de l'étape (avez)", "Materiales del paso (tienes)", "Материалы шага (есть)", "本步骤材料（已有）", "本步驟材料（已有）" },
+    tipStepMatsOne = { "이 단계 재료 (가격 · 보유)", "Materials for this step (price · have)", "Material für diesen Schritt (Preis · hast)", "Composants de l'étape (prix · avez)", "Materiales del paso (precio · tienes)", "Материалы шага (цена · есть)", "本步骤材料（价格 · 已有）", "本步驟材料（價格 · 已有）" },
     tipReuse = { "앞 단계에서 만든 것 %d개 사용", "Uses %d made in an earlier step", "Nutzt %d aus einem früheren Schritt", "Utilise %d d'une étape précédente", "Usa %d de un paso anterior", "Использует %d из прошлого шага", "使用之前步骤做出的 %d 个", "使用之前步驟做出的 %d 個" },
     tipLearnAt = { "배우는 곳", "Learn from", "Lernen bei", "Apprendre auprès de", "Aprender de", "Где изучить", "学习地点", "學習地點" },
     tipClick = {
@@ -425,12 +505,13 @@ local function remainingCrafts(st)
     return max(1, math.ceil(sum - 1e-6))
 end
 
+-- (a step whose tool is missing: the step that makes the tool comes first)
 local function currentStep()
     local plan = state.plan
     if not plan then return nil end
     local rank = state.rank
     for _, st in ipairs(plan.steps) do
-        if st.recipe and rank and rank >= st.from and rank < st.to then return st end
+        if st.recipe and not st.tool and rank and rank >= st.from and rank < st.to then return st.toolStep or st end
     end
     for _, st in ipairs(plan.steps) do
         if st.recipe then return st end
@@ -468,6 +549,258 @@ function Panel.Select(st)
     end
 end
 
+-----------------------------------------------------------------------------
+-- One press, one craft (user 12-04: leveling Enchanting took click after click)
+-----------------------------------------------------------------------------
+-- Each press of [만들기] (or of the key chosen for it, bound only while this window is open beside the
+-- profession window) makes the current step's recipe: an item recipe as many as the step still needs and
+-- the bags allow, an enchant once. Nothing runs by itself: every craft is one press of the player's.
+local ENCHANT_PROF = 333
+local KEY_BUTTON = "EzWoWProfessionLevelingCraftKey"
+
+local function recipeIsEnchant(r)
+    local ui, kinds = C_TradeSkillUI, Enum and Enum.TradeskillRecipeType
+    if ui and type(ui.GetRecipeSchematic) == "function" and kinds and kinds.Enchant then
+        local ok, s = pcall(ui.GetRecipeSchematic, r[R_SPELL], false)
+        if ok and type(s) == "table" and s.recipeType ~= nil then return s.recipeType == kinds.Enchant end
+    end
+    return state.prof == ENCHANT_PROF and (tonumber(r[R_ITEM]) or 0) <= 0
+end
+Panel.RecipeIsEnchant = recipeIsEnchant
+
+-- the recipe picked in the profession window, and its transaction
+local function windowRecipe()
+    local host = _G.ProfessionsFrame
+    local form = host and host.CraftingPage and host.CraftingPage.SchematicForm
+    if type(form) ~= "table" then return nil end
+    local tr = form.transaction
+    if not tr and type(form.GetTransaction) == "function" then
+        local ok, t = pcall(form.GetTransaction, form)
+        tr = ok and t or nil
+    end
+    if type(tr) ~= "table" or type(tr.GetRecipeID) ~= "function" then return nil end
+    local ok, id = pcall(tr.GetRecipeID, tr)
+    if not ok then return nil end
+    return id, tr
+end
+
+local function validLocation(loc)
+    if type(loc) ~= "table" or type(loc.IsValid) ~= "function" then return false end
+    local ok, v = pcall(loc.IsValid, loc)
+    return ok and v == true
+end
+
+local function guidOf(loc)
+    if not (C_Item and type(C_Item.GetItemGUID) == "function") then return nil end
+    local ok, g = pcall(C_Item.GetItemGUID, loc)
+    return (ok and type(g) == "string") and g or nil
+end
+
+local function sellPrice(loc)
+    if not (C_Item and type(C_Item.GetItemID) == "function" and type(C_Item.GetItemInfo) == "function") then return 0 end
+    local ok, id = pcall(C_Item.GetItemID, loc)
+    if not ok or not id then return 0 end
+    local info = { pcall(C_Item.GetItemInfo, id) }   -- (ok, name, …): the sell price is the 11th value
+    return tonumber(info[12]) or 0
+end
+
+-- what an enchant goes on: the item picked in the profession window for this recipe; else the item it went
+-- on last time; else the bound bag item worth least (never worn gear; an unbound item would be bound by it)
+local function enchantTarget(id)
+    local wid, tr = windowRecipe()
+    if wid == id and tr and type(tr.GetEnchantAllocation) == "function" then
+        local ok, item = pcall(tr.GetEnchantAllocation, tr)
+        if ok and type(item) == "table" and type(item.GetItemLocation) == "function" then
+            local okL, loc = pcall(item.GetItemLocation, item)
+            if okL and validLocation(loc) then return loc end
+        end
+    end
+    local ui = C_TradeSkillUI
+    if not (ui and type(ui.GetEnchantItems) == "function" and C_Item and type(C_Item.GetItemLocation) == "function"
+        and type(C_Item.IsBound) == "function") then
+        return nil
+    end
+    local ok, guids = pcall(ui.GetEnchantItems, id)
+    if not ok or type(guids) ~= "table" then return nil end
+    local best, bestValue
+    for _, guid in ipairs(guids) do
+        local okL, loc = pcall(C_Item.GetItemLocation, guid)
+        if okL and validLocation(loc) then
+            local okE, worn = pcall(loc.IsEquipmentSlot, loc)
+            local okB, bound = pcall(C_Item.IsBound, loc)
+            if okE and not worn and okB and bound then
+                if guid == state.lastTarget then return loc end
+                local value = sellPrice(loc)
+                if not bestValue or value < bestValue then best, bestValue = loc, value end
+            end
+        end
+    end
+    return best
+end
+
+local function targetName(loc)
+    if not (loc and C_Item and type(C_Item.GetItemName) == "function") then return nil end
+    local ok, name = pcall(C_Item.GetItemName, loc)
+    return (ok and type(name) == "string") and name or nil
+end
+
+local function casting()
+    if type(UnitCastingInfo) ~= "function" then return false end
+    local name = UnitCastingInfo("player")
+    if issecretvalue and issecretvalue(name) then return true end
+    return name ~= nil
+end
+
+-- "replace the enchant?" after a press: the next press says yes when the old enchant is the same one
+local replaceAsk
+local function replaceDialog()
+    if type(StaticPopup_FindVisible) ~= "function" then return nil end
+    local ok, dialog = pcall(StaticPopup_FindVisible, "REPLACE_ENCHANT")
+    if ok and type(dialog) == "table" and dialog.IsShown and dialog:IsShown() then return dialog end
+    return nil
+end
+
+local function yesButton(dialog)
+    local b = dialog.button1 or (dialog.ButtonContainer and dialog.ButtonContainer.Button1)
+    if not b and type(dialog.GetName) == "function" then
+        local name = dialog:GetName()
+        b = name and _G[name .. "Button1"]
+    end
+    return b
+end
+
+function Panel.OnWatchEvent(event, old, new)
+    if event == "REPLACE_ENCHANT" then
+        local secret = issecretvalue and (issecretvalue(old) or issecretvalue(new))
+        local same = not secret and type(old) == "string" and old ~= "" and old == new
+        replaceAsk = { same = same and true or false, told = false }
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if state.keyPending then Panel.ApplyKey() end
+    end
+end
+
+local watch = CreateFrame("Frame")
+pcall(watch.RegisterEvent, watch, "REPLACE_ENCHANT")
+pcall(watch.RegisterEvent, watch, "PLAYER_REGEN_ENABLED")
+watch:SetScript("OnEvent", function(_, event, ...) Panel.OnWatchEvent(event, ...) end)
+
+function Panel.Craft()
+    local st = currentStep()
+    if not st or not st.recipe then return end
+    if st.kind ~= "learned" or padOn() then Panel.Select(st) return end
+    local host = _G.ProfessionsFrame
+    if not (host and host:IsShown()) then print(PREFIX .. T("openWindow")) return end
+    -- the game asks about replacing an enchant: yes for the same enchant, the player's own click otherwise
+    local dialog = replaceDialog()
+    if dialog then
+        local yes = replaceAsk and replaceAsk.same and yesButton(dialog)
+        if yes then
+            pcall(yes.Click, yes)
+        elseif replaceAsk and not replaceAsk.told then
+            replaceAsk.told = true
+            print(PREFIX .. T("craftAskOther"))
+        end
+        return
+    end
+    if casting() then return end
+    local ui = C_TradeSkillUI
+    if not ui then return end
+    local r = st.recipe
+    local id = r[R_SPELL]
+    if windowRecipe() ~= id then Panel.Select(st) end
+    if recipeIsEnchant(r) then
+        if type(ui.CraftEnchant) ~= "function" then return end
+        local loc = enchantTarget(id)
+        if not loc then print(PREFIX .. T("craftNoTarget")) return end
+        state.lastTarget = guidOf(loc) or state.lastTarget
+        replaceAsk = nil
+        pcall(ui.CraftEnchant, id, 1, {}, loc)
+        return
+    end
+    if type(ui.CraftRecipe) ~= "function" then return end
+    local count = max(1, remainingCrafts(st))
+    if type(ui.GetRecipeInfo) == "function" then
+        local ok, info = pcall(ui.GetRecipeInfo, id)
+        local can = ok and type(info) == "table" and tonumber(info.numAvailable)
+        if can then
+            if can < 1 then print(PREFIX .. T("craftNoMats")) return end
+            count = min(count, can)
+        end
+    end
+    pcall(ui.CraftRecipe, id, count)
+end
+
+-- the key chosen for [만들기]: bound only while this window is open beside the profession window
+function Panel.ApplyKey()
+    if not frame or type(SetOverrideBindingClick) ~= "function" or type(ClearOverrideBindings) ~= "function" then return end
+    if InCombatLockdown() then state.keyPending = true return end
+    state.keyPending = false
+    ClearOverrideBindings(frame)
+    local key = ns.DB and ns.DB.levelCraftKey
+    local host = _G.ProfessionsFrame
+    if type(key) == "string" and key ~= "" and frame:IsShown() and host and host:IsShown() and not padOn() then
+        SetOverrideBindingClick(frame, true, key, KEY_BUTTON, "LeftButton")
+    end
+end
+
+local MODIFIER_KEYS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, LMETA = true, RMETA = true }
+
+local function keyLabel()
+    local key = ns.DB and ns.DB.levelCraftKey
+    if type(key) ~= "string" or key == "" then return T("keyNone") end
+    local shown = key
+    if type(GetBindingText) == "function" then
+        local ok, text = pcall(GetBindingText, key, "KEY_")
+        if ok and type(text) == "string" and text ~= "" then shown = text end
+    end
+    return T("key", shown)
+end
+
+local function withModifiers(key)
+    local out = ""
+    if IsAltKeyDown() then out = out .. "ALT-" end
+    if IsControlKeyDown() then out = out .. "CTRL-" end
+    if IsShiftKeyDown() then out = out .. "SHIFT-" end
+    return out .. key
+end
+
+-- ends choosing a key (key nil: cancelled)
+function Panel.StopKeyCapture(key)
+    local b = frame and frame.keyButton
+    if not b or not b.capturing then return end
+    b.capturing = false
+    b:EnableKeyboard(false)
+    b:EnableMouseWheel(false)
+    if key then
+        ns.DB.levelCraftKey = key
+        Panel.ApplyKey()
+    end
+    b:SetText(keyLabel())
+end
+
+local function onKeyButtonClick(self, button)
+    if button == "RightButton" then
+        Panel.StopKeyCapture(nil)
+        ns.DB.levelCraftKey = nil
+        Panel.ApplyKey()
+        self:SetText(keyLabel())
+        return
+    end
+    if self.capturing then Panel.StopKeyCapture(nil) return end
+    if InCombatLockdown() then return end
+    self.capturing = true
+    self:EnableKeyboard(true)
+    if self.SetPropagateKeyboardInput then pcall(self.SetPropagateKeyboardInput, self, false) end
+    self:EnableMouseWheel(true)
+    self:SetText(T("keyWait"))
+end
+
+local function onKeyButtonKey(self, key)
+    if not self.capturing or MODIFIER_KEYS[key] then return end
+    if key == "ESCAPE" then Panel.StopKeyCapture(nil) return end
+    Panel.StopKeyCapture(withModifiers(key))
+end
+
 local function lineItem(line)
     return line and (line.buy and line.buy.item or line.make and line.make.item) or nil
 end
@@ -494,7 +827,12 @@ local function onStepEnter(self)
     local r = st.recipe
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText(recipeName(r), unpack(Theme.accent))
-    GameTooltip:AddLine(T("tipRange", st.from, st.to, st.crafts or 0), 0.93, 0.96, 0.97)
+    if st.tool then
+        local forName = st.forStep and st.forStep.recipe and recipeName(st.forStep.recipe) or "?"
+        GameTooltip:AddLine(T("tipTool", forName), 1, 0.82, 0, true)
+    else
+        GameTooltip:AddLine(T("tipRange", st.from, st.to, st.crafts or 0), 0.93, 0.96, 0.97)
+    end
     GameTooltip:AddLine(T("tipChance", pct(st.chance), pct(st.lastChance or st.chance)), 0.93, 0.96, 0.97)
     local segs = {}
     for _, seg in ipairs(st.segments or {}) do
@@ -513,18 +851,32 @@ local function onStepEnter(self)
             if ok and type(seen) == "string" then GameTooltip:AddLine(seen, 0.93, 0.96, 0.97, true) end
         end
     end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(T("tipPer"), unpack(Theme.accent))
-    for _, re in ipairs(r[R_REAG] or {}) do
-        local unit = Prices.Unit(re[1])
-        GameTooltip:AddDoubleLine(iconText(re[1], 14) .. " " .. itemName(re[1]) .. " ×" .. re[2],
-            unit and money(unit * re[2]) or T("noPrice"), 0.93, 0.96, 0.97, 0.93, 0.96, 0.97)
-    end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(T("tipStepMats"), unpack(Theme.accent))
-    for _, re in ipairs(r[R_REAG] or {}) do
-        GameTooltip:AddDoubleLine(iconText(re[1], 14) .. " " .. itemName(re[1]) .. " ×" .. (re[2] * (st.crafts or 0)),
-            tostring(Leveling.Owned(re[1])), 0.93, 0.96, 0.97, 0.66, 0.73, 0.77)
+    local crafts = st.crafts or 0
+    -- One craft (tool steps and short steps): the per-craft list would repeat the step list line for
+    -- line, so one list shows the price and the count in the bags.
+    if crafts <= 1 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(T("tipStepMatsOne"), unpack(Theme.accent))
+        for _, re in ipairs(r[R_REAG] or {}) do
+            local unit = Prices.Unit(re[1])
+            local price = unit and money(unit * re[2]) or T("noPrice")
+            GameTooltip:AddDoubleLine(iconText(re[1], 14) .. " " .. itemName(re[1]) .. " ×" .. re[2],
+                price .. "  |cffa8bac4" .. tostring(Leveling.Owned(re[1])) .. "|r", 0.93, 0.96, 0.97, 0.93, 0.96, 0.97)
+        end
+    else
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(T("tipPer"), unpack(Theme.accent))
+        for _, re in ipairs(r[R_REAG] or {}) do
+            local unit = Prices.Unit(re[1])
+            GameTooltip:AddDoubleLine(iconText(re[1], 14) .. " " .. itemName(re[1]) .. " ×" .. re[2],
+                unit and money(unit * re[2]) or T("noPrice"), 0.93, 0.96, 0.97, 0.93, 0.96, 0.97)
+        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(T("tipStepMats"), unpack(Theme.accent))
+        for _, re in ipairs(r[R_REAG] or {}) do
+            GameTooltip:AddDoubleLine(iconText(re[1], 14) .. " " .. itemName(re[1]) .. " ×" .. (re[2] * crafts),
+                tostring(Leveling.Owned(re[1])), 0.93, 0.96, 0.97, 0.66, 0.73, 0.77)
+        end
     end
     if st.reuse then
         for item, n in pairs(st.reuse) do
@@ -551,7 +903,11 @@ end
 local function stepsText(steps)
     local names = {}
     for _, st in ipairs(steps or {}) do
-        if st.recipe then names[#names + 1] = st.from .. "-" .. st.to .. " " .. recipeName(st.recipe) end
+        if st.tool then
+            names[#names + 1] = T("toolTag") .. " " .. recipeName(st.recipe)
+        elseif st.recipe then
+            names[#names + 1] = st.from .. "-" .. st.to .. " " .. recipeName(st.recipe)
+        end
         if #names >= 4 then break end
     end
     for _, m in ipairs(steps and steps.made or {}) do
@@ -565,7 +921,11 @@ local function onShopEnter(self)
     local item = lineItem(line)
     if not item then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    -- (the item's own hooks add their attribution line at once: held until this list's lines are in)
+    local QA = ns.QuickCraftAdvisor
+    if QA and QA.holdTooltipTag then QA.holdTooltipTag(GameTooltip, true) end
     pcall(GameTooltip.SetItemByID, GameTooltip, item)
+    if QA and QA.holdTooltipTag then QA.holdTooltipTag(GameTooltip, false) end
     GameTooltip:AddLine(" ")
     local row = line.buy or line.make
     if line.buy then
@@ -590,7 +950,15 @@ local function onShopEnter(self)
         GameTooltip:AddLine(uses, 0.93, 0.96, 0.97, true)
     end
     if SlashCmdList and SlashCmdList.EZWOWMAPFINDER then GameTooltip:AddLine(T("tipFindMap"), 0.29, 0.78, 0.91) end
-    addTag(GameTooltip)
+    -- one attribution line under the item's lines and these (2026-12-04: it came twice)
+    if ns.NoteTooltipLines and ns.FlushTooltipTag then
+        ns.NoteTooltipLines(GameTooltip)
+        ns.FlushTooltipTag(GameTooltip)
+        GameTooltip:Show()
+        if _G.EzWoWTooltipTagSizer and _G.EzWoWTooltipTagSizer.Refit then pcall(_G.EzWoWTooltipTagSizer.Refit, GameTooltip) end
+    else
+        addTag(GameTooltip)
+    end
 end
 
 -----------------------------------------------------------------------------
@@ -618,6 +986,7 @@ local function buildLines(plan, notes)
     local lines = {}
     for _, msg in ipairs(notes) do lines[#lines + 1] = { msg = msg } end
     for _, st in ipairs(plan and plan.steps or {}) do
+        for _, item in ipairs(st.buyTools or {}) do lines[#lines + 1] = { note = { toolBuy = item } } end
         if st.recipe then
             lines[#lines + 1] = { step = st }
             lines[#lines + 1] = { step = st, detail = true }
@@ -709,7 +1078,11 @@ local function drawSteps()
                     elseif st.kind == "other" then
                         name = name .. "  |cffffd100" .. T("obtainTag") .. "|r"
                     end
-                    row.text:SetText(string.format("%d-%d  %s", st.from, st.to, name))
+                    if st.tool then
+                        row.text:SetText("|cffffd100" .. T("toolTag") .. "|r  " .. name)
+                    else
+                        row.text:SetText(string.format("%d-%d  %s", st.from, st.to, name))
+                    end
                     row.right:SetText("×" .. (st.crafts or 0) .. "  " .. (st.unknown and ("|cffff8040" .. T("noPrice") .. "|r") or money(st.cost)))
                 end
             else
@@ -720,6 +1093,11 @@ local function drawSteps()
                     row.text:SetText("|cffffd100" .. T("train", note.at) .. "|r")
                 elseif note and note.gap then
                     row.text:SetText("|cff808080" .. T("gap", note.from, note.to) .. "|r")
+                elseif note and note.toolBuy then
+                    row.icon:SetTexture(itemIcon(note.toolBuy))
+                    row.icon:Show()
+                    placeText(row, 26)
+                    row.text:SetText("|cffffd100" .. T("toolBuy", itemName(note.toolBuy)) .. "|r")
                 else
                     row.text:SetText(MUTED .. (line.msg or "") .. "|r")
                 end
@@ -855,6 +1233,15 @@ function Panel.Draw()
         frame.nextButton:SetText(T("nextNone"))
         frame.nextButton:SetAlpha(0.5)
     end
+    if st and st.kind == "learned" then
+        local n = remainingCrafts(st)
+        frame.craftButton:SetText(recipeIsEnchant(st.recipe) and T("craftEnchant", n) or T("craft", n))
+        frame.craftButton:SetAlpha(1)
+    else
+        frame.craftButton:SetText(T("craftNone"))
+        frame.craftButton:SetAlpha(0.5)
+    end
+    if not frame.keyButton.capturing then frame.keyButton:SetText(keyLabel()) end
     if ns.UpdateTabChecks then ns.UpdateTabChecks() end
 end
 
@@ -928,7 +1315,7 @@ local TOP = HEADER_H + 112
 function Panel.Layout()
     if not frame then return end
     local h = frame:GetHeight() or 640
-    local bottom = 64
+    local bottom = 96
     local avail = max(220, h - TOP - bottom)
     local stepsH = floor(avail * 0.48) - 18
     local shopH = avail - stepsH - 36
@@ -1212,11 +1599,11 @@ function Panel.Build()
 
     -- total and the next recipe
     frame.total = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    frame.total:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 40)
+    frame.total:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 72)
     frame.total:SetPoint("RIGHT", frame, "RIGHT", -14, 0)
     frame.total:SetJustifyH("LEFT")
-    local nextButton = flatButton(frame, W - 24, 26, true, function() Panel.Select(currentStep()) end)
-    nextButton:SetPoint("BOTTOM", frame, "BOTTOM", 0, 8)
+    local nextButton = flatButton(frame, W - 24, 26, false, function() Panel.Select(currentStep()) end)
+    nextButton:SetPoint("BOTTOM", frame, "BOTTOM", 0, 38)
     nextButton:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(T("tab"), unpack(Theme.accent))
@@ -1226,8 +1613,57 @@ function Panel.Build()
     nextButton:HookScript("OnLeave", GameTooltip_Hide)
     frame.nextButton = nextButton
 
-    frame:SetScript("OnShow", function() Panel.Refresh() end)
-    frame:SetScript("OnHide", function() if ns.UpdateTabChecks then ns.UpdateTabChecks() end end)
+    -- one press, one craft; the key for it
+    local KEY_W = 118
+    local craftButton = flatButton(frame, W - 24 - KEY_W - 6, 26, true, function() Panel.Craft() end)
+    craftButton:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 12, 8)
+    craftButton:HookScript("OnEnter", function(self)
+        local st = currentStep()
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(st and st.recipe and recipeName(st.recipe) or T("tab"), unpack(Theme.accent))
+        GameTooltip:AddLine(T("craftTip"), 0.93, 0.96, 0.97, true)
+        if st and st.recipe and recipeIsEnchant(st.recipe) then
+            GameTooltip:AddLine(T("craftTipEnchant"), 0.66, 0.73, 0.77, true)
+            local name = targetName(enchantTarget(st.recipe[R_SPELL]))
+            if name then GameTooltip:AddLine(T("craftTarget", name), 0.29, 0.78, 0.91) end
+        end
+        local key = ns.DB.levelCraftKey
+        if type(key) == "string" and key ~= "" then GameTooltip:AddLine(keyLabel(), 0.29, 0.78, 0.91) end
+        addTag(GameTooltip)
+    end)
+    craftButton:HookScript("OnLeave", GameTooltip_Hide)
+    frame.craftButton = craftButton
+    local keyButton = flatButton(frame, KEY_W, 26, false)
+    keyButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 8)
+    keyButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    keyButton:SetScript("OnClick", onKeyButtonClick)
+    keyButton:SetScript("OnKeyDown", onKeyButtonKey)
+    keyButton:SetScript("OnMouseWheel", function(self, delta)
+        if self.capturing then Panel.StopKeyCapture(withModifiers(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")) end
+    end)
+    keyButton:EnableMouseWheel(false)
+    keyButton:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(keyLabel(), unpack(Theme.accent))
+        GameTooltip:AddLine(T("keyTip"), 0.93, 0.96, 0.97, true)
+        addTag(GameTooltip)
+    end)
+    keyButton:HookScript("OnLeave", GameTooltip_Hide)
+    keyButton:SetText(keyLabel())
+    frame.keyButton = keyButton
+    -- what the key presses (a binding clicks a named button; it shows nothing and takes no mouse)
+    local keyTarget = CreateFrame("Button", KEY_BUTTON, frame)
+    keyTarget:SetSize(1, 1)
+    keyTarget:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    keyTarget:EnableMouse(false)
+    keyTarget:SetScript("OnClick", function() Panel.Craft() end)
+
+    frame:SetScript("OnShow", function() Panel.Refresh() Panel.ApplyKey() end)
+    frame:SetScript("OnHide", function()
+        Panel.StopKeyCapture(nil)
+        Panel.ApplyKey()
+        if ns.UpdateTabChecks then ns.UpdateTabChecks() end
+    end)
     frame:SetScript("OnSizeChanged", function() Panel.Layout() if frame:IsShown() then Panel.Draw() end end)
 
     local events = {
@@ -1302,4 +1738,5 @@ end
 
 function Panel.OnHostHidden()
     if frame and frame:IsShown() and frame.docked then frame:Hide() end
+    if frame then Panel.ApplyKey() end
 end

@@ -581,6 +581,27 @@ function QuickCraftAdvisor.tooltipHelp(msg, color, deferTag)
     GameTooltip:Show()
 end
 
+-- The click hint of this button's tooltip (one per display). The last item hook of this addon
+-- (RecipeStatus) adds it before the attribution line, so the game's refill of the tooltip (the item's
+-- data arriving after the first draw) keeps it (2026-12-04 dev check: the hint and the attribution
+-- went away 0.1 s after the tooltip opened).
+local hintAdded = setmetatable({}, { __mode = "k" })
+if GameTooltip and GameTooltip.HookScript then
+    pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipCleared", function(t) hintAdded[t] = nil end)
+end
+
+function ns.AddQuickButtonHint(tooltip)
+    if not GameTooltip or tooltip ~= GameTooltip or hintAdded[tooltip] then return false end
+    local owner = type(tooltip.GetOwner) == "function" and tooltip:GetOwner()
+    local msg = owner == QuickActionButton and QuickActionButton.tipHint
+    if type(msg) ~= "string" then return false end
+    hintAdded[tooltip] = true
+    tooltip:AddLine(" ")
+    tooltip:AddLine(msg)
+    ns.NoteTooltipLines(tooltip)
+    return true
+end
+
 function QuickCraftAdvisor.presentQuickButtonTooltip(self)
     if not GameTooltip then return end
     local swVal = (GetScreenWidth and GetScreenWidth()) or 1920
@@ -591,7 +612,16 @@ function QuickCraftAdvisor.presentQuickButtonTooltip(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     end
 
-    QuickCraftAdvisor.holdTooltipTag(GameTooltip, true)
+    local L = ns.GetActiveLocaleTable and ns.GetActiveLocaleTable() or {}
+    local hint
+    if self.spellID then
+        hint = (L.clickToCast or "Left-Click to cast %s"):format(QuickCraftAdvisor.resolveSpellNameByID(self.spellID))
+    elseif self.itemID then
+        local itemName = (ns.ItemName and ns.ItemName(self.itemID)) or ("#" .. self.itemID)
+        hint = (L.clickToUse or "Left-Click to use %s"):format(itemName)
+    end
+    self.tipHint = hint
+
     if self.itemLink and GameTooltip.SetHyperlink then
         GameTooltip:SetHyperlink(self.itemLink)
     elseif GameTooltip.SetBagItem then
@@ -601,15 +631,10 @@ function QuickCraftAdvisor.presentQuickButtonTooltip(self)
             GameTooltip:SetBagItem(bag, slot)
         end
     end
-    QuickCraftAdvisor.holdTooltipTag(GameTooltip, false)
 
-    local L = ns.GetActiveLocaleTable and ns.GetActiveLocaleTable() or {}
-    if self.spellID then
-        QuickCraftAdvisor.tooltipHelp((L.clickToCast or "Left-Click to cast %s"):format(QuickCraftAdvisor.resolveSpellNameByID(self.spellID)))
-    elseif self.itemID then
-        local itemName = (ns.ItemName and ns.ItemName(self.itemID)) or ("#" .. self.itemID)
-        QuickCraftAdvisor.tooltipHelp((L.clickToUse or "Left-Click to use %s"):format(itemName))
-    elseif ns.FlushTooltipTag(GameTooltip) then
+    -- no item hook ran (nothing shown, or item tips are off): the hint and the line go in now
+    local added = ns.AddQuickButtonHint(GameTooltip)
+    if ns.FlushTooltipTag(GameTooltip) or added then
         GameTooltip:Show()
     end
 end

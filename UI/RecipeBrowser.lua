@@ -208,8 +208,160 @@ function RecipeBrowserWindow.getRecipeSearchBlob(r)
     return blob
 end
 
+-----------------------------------------------------------------------------
+-- Favorites (2026-12-04 user: "즐겨찾기 기능 추가"): recipe spell IDs in ns.DB.favorites (account-wide). They
+-- gather in a group at the top of a profession's list (as well as in their own category); the filter
+-- "Favorites only" lists nothing else. The star in a row or in the detail header puts one in or takes it out.
+-----------------------------------------------------------------------------
+local FAV_ON, FAV_OFF = "auctionhouse-icon-favorite", "auctionhouse-icon-favorite-off"
+local function atlasThere(name)
+    if not (C_Texture and C_Texture.GetAtlasInfo) then return false end
+    local ok, info = pcall(C_Texture.GetAtlasInfo, name)
+    return ok and info ~= nil
+end
+
+function RecipeBrowserWindow.isFavorite(r)
+    local favs = ns.DB and ns.DB.favorites
+    return type(favs) == "table" and r and favs[r[R_SPELL]] == true or false
+end
+
+function RecipeBrowserWindow.toggleFavorite(r)
+    if not (r and ns.DB) then return end
+    ns.DB.favorites = type(ns.DB.favorites) == "table" and ns.DB.favorites or {}
+    if ns.DB.favorites[r[R_SPELL]] then ns.DB.favorites[r[R_SPELL]] = nil else ns.DB.favorites[r[R_SPELL]] = true end
+    RecipeBrowserWindow.refreshActiveView()
+end
+
+-- a star texture: filled (favorite) or a faint outline
+function RecipeBrowserWindow.paintStar(tex, on)
+    local atlas = on and FAV_ON or FAV_OFF
+    if not atlasThere(atlas) then atlas = FAV_ON end
+    if atlasThere(atlas) then
+        tex:SetAtlas(atlas)
+        tex:SetDesaturated(not on and atlas == FAV_ON)
+    else
+        tex:SetTexture("Interface\\Common\\ReputationStar")
+        tex:SetTexCoord(0, 0.5, 0, 0.5)
+        tex:SetDesaturated(not on)
+    end
+    tex:SetAlpha(on and 1 or 0.4)
+end
+
+function RecipeBrowserWindow.starMark()
+    if atlasThere(FAV_ON) then return "|A:" .. FAV_ON .. ":13:13|a" end
+    return "|cffffd100*|r"
+end
+
+-----------------------------------------------------------------------------
+-- Craft profit (2026-12-04 user: "경매장에서 사서 만들어 팔면 이득인거 제작목록에 표시"): one craft bought and sold
+-- at auction prices (Modules/Leveling.lua CraftCost.Profit: the made items' auction price less the house's
+-- cut, against the reagents at the planner's price). A profitable recipe shows its profit in green in its
+-- row; the detail shows profit or loss with the sale and reagent costs; "Profitable only" lists only those,
+-- the most profitable first.
+-----------------------------------------------------------------------------
+function RecipeBrowserWindow.profitOf(r)
+    local cc = ns.Leveling and ns.Leveling.CraftCost
+    if not (cc and cc.Profit) then return nil end
+    local ok, profit, sale, cost = pcall(cc.Profit, r)
+    if not ok or type(profit) ~= "number" then return nil end
+    return profit, sale, cost
+end
+
+function RecipeBrowserWindow.isProfitable(r)
+    local profit = RecipeBrowserWindow.profitOf(r)
+    return profit ~= nil and profit >= 1
+end
+
+-- short coins for a row: "12g 30s", "45s", "80c" (copper dropped above a silver, silver above 100 gold)
+local SMALL_COINS = {
+    "|TInterface\\MoneyFrame\\UI-GoldIcon:10:10:0:0|t",
+    "|TInterface\\MoneyFrame\\UI-SilverIcon:10:10:0:0|t",
+    "|TInterface\\MoneyFrame\\UI-CopperIcon:10:10:0:0|t",
+}
+function RecipeBrowserWindow.shortMoney(copper)
+    copper = math.floor((tonumber(copper) or 0) + 0.5)
+    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    if g >= 100 or (g > 0 and s == 0) then return g .. SMALL_COINS[1] end
+    if g > 0 then return g .. SMALL_COINS[1] .. " " .. s .. SMALL_COINS[2] end
+    if s > 0 then return s .. SMALL_COINS[2] end
+    return c .. SMALL_COINS[3]
+end
+
+-- "Craft profit +1g 20s (auction sale 3g after the 5% cut, reagents 1g 65s)" (nil: no prices to tell)
+function RecipeBrowserWindow.profitText(r)
+    local profit, sale, cost = RecipeBrowserWindow.profitOf(r)
+    if not profit then return nil end
+    local lv = ns.Leveling
+    local money = (lv and lv.Money) or function(c) return RecipeBrowserWindow.shortMoney(c) end
+    local head
+    if profit >= 1 then
+        head = "|cff7ddc8a" .. L.craftProfit .. " +" .. money(profit, true) .. "|r"
+    elseif profit <= -1 then
+        head = "|cffEA837E" .. L.craftLoss .. " -" .. money(-profit, true) .. "|r"
+    else
+        head = "|cffA7B9C5" .. L.craftProfit .. " 0|r"
+    end
+    return head .. " |cff8398A6" .. L.profitDetail:format(money(sale, true), money(cost, true)) .. "|r"
+end
+
+-----------------------------------------------------------------------------
+-- Reputation (2026-12-05 user: "필터에 주화, 평판 넣어줘"): the recipe item's reputation from the client
+-- tables (field R_REP {faction, standing 3-7}). "Reputation: Thorium Brotherhood - Friendly (now Neutral)".
+-----------------------------------------------------------------------------
+function RecipeBrowserWindow.standingName(standing)
+    return L["standing" .. tostring(standing)] or tostring(standing)
+end
+
+-- the character's standing with a faction (3 Neutral .. 7 Exalted), nil when the game does not tell
+function RecipeBrowserWindow.standingNow(faction)
+    local rep = C_Reputation
+    if rep and type(rep.GetFactionDataByID) == "function" then
+        local ok, data = pcall(rep.GetFactionDataByID, faction)
+        local reaction = ok and type(data) == "table" and tonumber(data.reaction)
+        if reaction and reaction > 0 then return reaction - 1 end
+    end
+    if type(GetFactionInfoByID) == "function" then
+        local ok, _, _, reaction = pcall(GetFactionInfoByID, faction)
+        reaction = ok and tonumber(reaction)
+        if reaction and reaction > 0 then return reaction - 1 end
+    end
+    return nil
+end
+
+function RecipeBrowserWindow.repText(r)
+    local need = r[ns.R_REP or 19]
+    if type(need) ~= "table" or type(need[1]) ~= "number" then return nil end
+    local names = type(ns.Factions) == "table" and ns.Factions[need[1]]
+    local name = type(names) == "table" and ((ns.IS_KO and names[1] or names[2]) or names[1]) or ("#" .. need[1])
+    local standing = tonumber(need[2]) or 3
+    local text = "|cffA7B9C5" .. L.repNeed .. ":|r " .. name .. " - " .. RecipeBrowserWindow.standingName(standing)
+    local now = RecipeBrowserWindow.standingNow(need[1])
+    if now then
+        if now >= standing then
+            text = text .. "  |cff7ddc8a(" .. L.repMet .. ")|r"
+        else
+            text = text .. "  |cffEA837E(" .. L.repNow:format(RecipeBrowserWindow.standingName(now)) .. ")|r"
+        end
+    end
+    return text
+end
+
+-- "Craft cost 1g 20s" for one craft (nil: no reagent has a price)
+function RecipeBrowserWindow.costText(r)
+    local cc = ns.Leveling and ns.Leveling.CraftCost
+    if not (cc and cc.OfRecipe) then return nil end
+    local cost, missing = cc.OfRecipe(r)
+    if not cost then return nil end
+    local lv = ns.Leveling
+    local money = (lv and lv.Money) or function(c) return RecipeBrowserWindow.shortMoney(c) end
+    local text = "|cffA7B9C5" .. L.craftCost .. ":|r " .. money(cost)
+    if (missing or 0) > 0 then text = text .. " |cff8398A6" .. L.craftCostMissing:format(missing) .. "|r" end
+    return text
+end
+
 function RecipeBrowserWindow.doesRecipeMatchFilter(r, query)
     if RecipeBrowserWindow.isUnreleased(r) then return false end
+    if ns.DB.onlyFavorites and not RecipeBrowserWindow.isFavorite(r) then return false end
     -- (the shared-record lookup runs only when the option asks for it)
     if ns.DB.hideUnknownSource and RecipeBrowserWindow.availability(r) == "unknown" then return false end
     if ns.DB.onlyNew and not containsFlag(r, F_NEW) then return false end
@@ -217,6 +369,9 @@ function RecipeBrowserWindow.doesRecipeMatchFilter(r, query)
     if ns.DB.hideOtherFaction and hasOtherFaction(r) then return false end
     if learnedMode and ns.DB.hideLearned and RecipeBrowserWindow.hasLearned(r) then return false end
     if learnedMode and ns.DB.canLearnOnly and (RecipeBrowserWindow.hasLearned(r) or r[R_ORANGE] > skillEntry) then return false end
+    if ns.DB.onlyProfit and not RecipeBrowserWindow.isProfitable(r) then return false end
+    if ns.DB.onlyCurrency and not containsFlag(r, ns.F_COST or 32) then return false end
+    if ns.DB.onlyRep and not containsFlag(r, ns.F_REP or 16) then return false end
     if query and query ~= "" then
         local priorityQueue = query:lower():gsub("^%s+", ""):gsub("%s+$", "")
         if priorityQueue == "" then return true end
@@ -230,6 +385,17 @@ function RecipeBrowserWindow.doesRecipeMatchFilter(r, query)
 end
 
 function RecipeBrowserWindow.sortRecipeEntryList(list)
+    if ns.DB.onlyProfit then
+        -- the most profitable first
+        local profits = {}
+        for _, r in ipairs(list) do profits[r] = RecipeBrowserWindow.profitOf(r) or 0 end
+        table.sort(list, function(a, b)
+            if profits[a] ~= profits[b] then return profits[a] > profits[b] end
+            if a[R_ORANGE] ~= b[R_ORANGE] then return a[R_ORANGE] > b[R_ORANGE] end
+            return resolveRecipeName(a) < resolveRecipeName(b)
+        end)
+        return
+    end
     table.sort(list, function(a, b)
         if a[R_ORANGE] ~= b[R_ORANGE] then return a[R_ORANGE] > b[R_ORANGE] end
         return resolveRecipeName(a) < resolveRecipeName(b)
@@ -279,6 +445,20 @@ function RecipeBrowserWindow.rebuildFilteredRecipeEntries()
     for themeColor in pairs(byCat) do if not visitedMap[themeColor] then order[#order + 1] = { themeColor, L.otherCat } end end
     local searching = query and query ~= ""
     local collapsed = ns.DB.collapsed[currentProf] or {}
+    if not ns.DB.onlyFavorites then
+        local favs = {}
+        for _, r in ipairs(payloadData2.recipes) do
+            if RecipeBrowserWindow.isFavorite(r) and RecipeBrowserWindow.doesRecipeMatchFilter(r, query) then favs[#favs + 1] = r end
+        end
+        if #favs > 0 then
+            RecipeBrowserWindow.sortRecipeEntryList(favs)
+            local hasCollapsed = collapsed.fav and not searching
+            listEntries[#listEntries + 1] = { header = true, cat = "fav", name = RecipeBrowserWindow.starMark() .. " " .. L.favorites, n = #favs, collapsed = hasCollapsed }
+            if not hasCollapsed then
+                for _, r in ipairs(favs) do listEntries[#listEntries + 1] = { recipe = r } end
+            end
+        end
+    end
     for _, themeColor in ipairs(order) do
         local list = byCat[themeColor[1]]
         if list then
@@ -312,6 +492,9 @@ function RecipeBrowserWindow.renderVisibleRecipeRows()
         else
             rowWidget:Show()
             if recordEntry.header then
+                rowWidget.star:Hide()
+                rowWidget.profit:Hide()
+                rowWidget.text:SetPoint("RIGHT", rowWidget, "RIGHT", -34, 0)
                 rowWidget.text:SetPoint("LEFT", 22, 0)
                 rowWidget.text:SetText("|cffeba86a" .. recordEntry.name .. "|r")
                 rowWidget.right:SetText("|cffa7b9c5" .. recordEntry.n .. "|r")
@@ -329,6 +512,9 @@ function RecipeBrowserWindow.renderVisibleRecipeRows()
                 local r = recordEntry.recipe
                 rowWidget.headerBg:Hide()
                 rowWidget.toggle:Hide()
+                rowWidget.star.recipe = r
+                RecipeBrowserWindow.paintStar(rowWidget.star.tex, RecipeBrowserWindow.isFavorite(r))
+                rowWidget.star:Show()
                 rowWidget.text:SetPoint("LEFT", 24, 0)
                 local name = resolveRecipeName(r)
                 if containsFlag(r, F_NEW) then name = name .. " |cff4bc8e8*|r" end
@@ -340,9 +526,23 @@ function RecipeBrowserWindow.renderVisibleRecipeRows()
                     rowWidget.right:SetText("|cffff8040" .. r[R_ORANGE] .. "|r")
                 end
                 rowWidget.text:SetText(name)
+                local profit = RecipeBrowserWindow.profitOf(r)
+                if profit and profit >= 1 then
+                    rowWidget.profit:SetText("|cff7ddc8a+" .. RecipeBrowserWindow.shortMoney(profit) .. "|r")
+                    rowWidget.profit:Show()
+                    rowWidget.text:SetPoint("RIGHT", rowWidget.profit, "LEFT", -4, 0)
+                else
+                    rowWidget.profit:Hide()
+                    rowWidget.text:SetPoint("RIGHT", rowWidget, "RIGHT", -34, 0)
+                end
                 rowWidget.hl:SetShown(selectedRecipe == r)
             end
         end
+    end
+    if #listEntries == 0 then
+        local P = ns.Leveling and ns.Leveling.Prices
+        local noPrices = ns.DB.onlyProfit and P and P.Status and not P.Status()
+        panelFrameEntry.empty:SetText(noPrices and L.profitNoPrices or L.noRecipes)
     end
     panelFrameEntry.empty:SetShown(#listEntries == 0)
     panelFrameEntry.info:SetText(L.results:format(panelFrameEntry.matchCount or 0, panelFrameEntry.totalCount or 0) .. "   |cffff8040■|r |cffffff00■|r |cff40bf40■|r |cff808080■|r   |cffa7b9c5" .. L.source .. "|r")
@@ -355,10 +555,39 @@ function RecipeBrowserWindow.refreshActiveView()
     refreshDetail()
 end
 
+-- The client lets go of item data now and then (2026-12-04 user's video: the made item's lines and its name
+-- colour came and went every few seconds): the lines read last stay while it is away; a never-read item is
+-- "loading" (second value true) and is asked for once in a while, never on every redraw (each answer redrew
+-- the window and asked again).
+local descCache, itemAsked = {}, {}
+
+function RecipeBrowserWindow.itemDataAway(itemID)
+    if not (itemID and itemID > 0) then return false end
+    local fn = C_Item and C_Item.IsItemDataCachedByID
+    if type(fn) ~= "function" then return false end
+    local ok, cached = pcall(fn, itemID)
+    return ok and cached == false
+end
+
+function RecipeBrowserWindow.requestItem(itemID)
+    if not (itemID and itemID > 0 and C_Item and C_Item.RequestLoadItemDataByID) then return end
+    local now = GetTime and GetTime() or 0
+    if itemAsked[itemID] and now - itemAsked[itemID] < 2 then return end
+    itemAsked[itemID] = now
+    pcall(C_Item.RequestLoadItemDataByID, itemID)
+end
+
 function RecipeBrowserWindow.tooltipLines(itemID)
     if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then return nil end
     local isCallOk, payloadData2 = pcall(C_TooltipInfo.GetItemByID, itemID)
-    if not isCallOk or not payloadData2 or not payloadData2.lines then return nil end
+    local lines = isCallOk and type(payloadData2) == "table" and payloadData2.lines
+    local first = type(lines) == "table" and lines[1] and lines[1].leftText
+    local away = type(lines) ~= "table" or RecipeBrowserWindow.itemDataAway(itemID)
+        or (type(first) == "string" and RETRIEVING_ITEM_INFO and first == RETRIEVING_ITEM_INFO)
+    if away then
+        if descCache[itemID] ~= nil then return descCache[itemID] end
+        return nil, true
+    end
     local outputList = {}
     for index = 2, #payloadData2.lines do
         local line = payloadData2.lines[index]
@@ -371,7 +600,9 @@ function RecipeBrowserWindow.tooltipLines(itemID)
             outputList[#outputList + 1] = resolvedValue
         end
     end
-    return table.concat(outputList, "\n")
+    local text = table.concat(outputList, "\n")
+    descCache[itemID] = text
+    return text
 end
 
 -----------------------------------------------------------------------------
@@ -637,6 +868,115 @@ function RecipeBrowserWindow.sharedSourceText(r)
     return table.concat(lines, "\n")
 end
 
+-----------------------------------------------------------------------------
+-- Merchant's Favor (2026-12-04 user: the cheapest way to the favor a recipe costs, at auction prices)
+-----------------------------------------------------------------------------
+local function favorMoney(copper, plain)
+    local lv = ns.Leveling
+    if lv and lv.Money then return lv.Money(copper, plain) end
+    return tostring(math.floor((copper or 0) / 100 + 0.5) / 100) .. "g"
+end
+
+-- "crate + goods n" of a route
+local function favorRouteText(route)
+    local F = ns.Favor
+    local text = F.CrateName(route.row)
+    if route.item then text = text .. " + " .. F.GoodsName(route.row, route.item) .. " " .. route.count end
+    return text
+end
+
+-- the line under a favor recipe's source: what the character has, and the cheapest way to the rest
+function RecipeBrowserWindow.favorLine(need)
+    local F = ns.Favor
+    if not (F and need) then return nil end
+    local plan = F.Plan(need)
+    local parts = {}
+    if plan and plan.have then
+        parts[#parts + 1] = L.favorHave:format(plan.have, need)
+        if plan.have >= need then
+            return "|cffA7B9C5" .. L.favorLabel .. ":|r " .. parts[1] .. " |cff7ddc8a(" .. L.favorEnough .. ")|r"
+        end
+    end
+    if not plan or not plan.route.total then
+        parts[#parts + 1] = "|cff8398A6" .. L.favorNoPrice .. "|r"
+    elseif plan.crates then
+        parts[#parts + 1] = L.favorCrate:format(favorRouteText(plan.route)) .. " ×" .. plan.crates .. " ≈ " .. favorMoney(plan.cost)
+    else
+        parts[#parts + 1] = L.favorCheapest:format(favorRouteText(plan.route)) .. " = " .. favorMoney(plan.route.total)
+            .. " |cff8398A6(" .. L.favorUnknown .. ")|r"
+    end
+    return "|cffA7B9C5" .. L.favorLabel .. ":|r " .. table.concat(parts, " · ")
+end
+
+local function intakeText()
+    local F = ns.Favor
+    local npc, mapID, name = F.Intake()
+    if not npc then return nil end
+    local share = ns.Share
+    if share and type(share.SourceName) == "function" then
+        local ok, n = pcall(share.SourceName, "n" .. npc, ns.ACTIVE_LANG)
+        if ok and type(n) == "string" and n ~= "" then name = n end
+    end
+    local zone
+    if mapID and C_Map and C_Map.GetMapInfo then
+        local ok, info = pcall(C_Map.GetMapInfo, mapID)
+        zone = ok and type(info) == "table" and info.name or nil
+    end
+    return name, zone and (name .. " (" .. zone .. ")") or name
+end
+
+function RecipeBrowserWindow.showFavorTooltip(owner, need)
+    local F = ns.Favor
+    if not F then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(L.favorLabel, unpack(Theme.accent))
+    local line = RecipeBrowserWindow.favorLine(need)
+    if line then GameTooltip:AddLine(line, 1, 1, 1, true) end
+    local name, where = intakeText()
+    GameTooltip:AddLine(L.favorTipHow:format(where or "?"), 0.655, 0.725, 0.773, true)
+    GameTooltip:AddLine(" ")
+    -- the cheapest first, its price in front: all the crates for the favor still to get (or one favor's cost)
+    local plan = F.Plan(need)
+    local left = plan and plan.left
+    GameTooltip:AddLine((left and left > 0) and L.favorSortNeed:format(left) or L.favorSortPer, 0.514, 0.596, 0.651)
+    local shown = 0
+    for _, route in ipairs(plan and plan.routes or {}) do
+        if shown >= 14 then break end
+        local right
+        local crate = route.total and route.favor
+            and (" |cff8398A6(" .. favorMoney(route.total, true) .. " · " .. L.favorAmount:format(route.favor) .. ")|r") or ""
+        if route.needCost then
+            right = "×" .. route.crates .. " = " .. favorMoney(route.needCost) .. crate
+        elseif route.per then
+            right = L.favorPerOne:format(favorMoney(route.per)) .. crate
+        elseif route.total then
+            right = favorMoney(route.total)
+        else
+            right = "|cff8398A6-|r"
+        end
+        if route.low then
+            -- the character cannot hand this crate in yet
+            GameTooltip:AddDoubleLine(favorRouteText(route) .. " (" .. L.favorNeedLevel:format(route.level) .. ")",
+                right, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
+        else
+            GameTooltip:AddDoubleLine(favorRouteText(route), right, 0.929, 0.957, 0.969, 1, 1, 1)
+        end
+        shown = shown + 1
+    end
+    if name and SlashCmdList and type(SlashCmdList.EZWOWMAPFINDER) == "function" then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.favorTipClick:format(name), 0.294, 0.784, 0.910)
+    end
+    GameTooltip:Show()
+end
+
+function RecipeBrowserWindow.findFavorIntake()
+    local name, where = intakeText()
+    if not name then return end
+    if RecipeBrowserWindow.launchInMapFinder("N " .. name) then return end
+    print("|cffeba86aEzWoW - Profession Recipes|r: " .. L.favorTurnIn:format(where or name))
+end
+
 function refreshDetail()
     local dataEntry = panelFrameEntry.detail
     local r = selectedRecipe
@@ -663,18 +1003,38 @@ function refreshDetail()
 
     local desc = resolveRecipeDesc(r)
     if (not desc or desc == "") and r[R_ITEM] > 0 then
-        desc = RecipeBrowserWindow.tooltipLines(r[R_ITEM])
-        if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(r[R_ITEM]) end
+        local loading
+        desc, loading = RecipeBrowserWindow.tooltipLines(r[R_ITEM])
+        if loading or RecipeBrowserWindow.itemDataAway(r[R_ITEM]) then RecipeBrowserWindow.requestItem(r[R_ITEM]) end
+        if loading then desc = "|cff8398A6" .. L.loadingInfo .. "|r" end
     end
     if not desc or desc == "" then desc = "|cffa7b9c5" .. L.hoverHint .. "|r" end
     dataEntry.desc:SetText(desc)
+    RecipeBrowserWindow.paintStar(dataEntry.star.tex, RecipeBrowserWindow.isFavorite(r))
 
     dataEntry.skill:SetText(L.skill .. "  " .. resolveSkillText(r))
 
     local where = resolveRecipeSrc(r)
+    -- the reputation the recipe needs, and the character's standing now
+    local okRep, repLine = pcall(RecipeBrowserWindow.repText, r)
+    if okRep and repLine then where = (where ~= "" and (where .. "\n") or "") .. repLine end
     -- the trainers EzWoW users saw teach it, where they bought or looted the scroll in the game
     local okSeen, seen = pcall(RecipeBrowserWindow.sharedSourceText, r)
     if okSeen and seen then where = (where ~= "" and (where .. "\n") or "") .. seen end
+    -- a recipe paid with Merchant's Favor: how to get it at auction prices (Modules/Favor.lua)
+    local favorNeed = ns.Favor and ns.Favor.CostOf(resolveRecipeSrc(r))
+    local okFavor, favorLine = false, nil
+    if favorNeed then okFavor, favorLine = pcall(RecipeBrowserWindow.favorLine, favorNeed) end
+    if okFavor and favorLine then where = (where ~= "" and (where .. "\n") or "") .. favorLine end
+    -- bought and sold at auction prices: the profit or loss of one craft
+    local okProfit, profitLine = pcall(RecipeBrowserWindow.profitText, r)
+    -- no auction price for a made item (enchants make none): what one craft costs
+    if not (okProfit and profitLine) then
+        okProfit, profitLine = pcall(RecipeBrowserWindow.costText, r)
+    end
+    if okProfit and profitLine then where = (where ~= "" and (where .. "\n") or "") .. profitLine end
+    dataEntry.favorBtn.need = favorNeed
+    dataEntry.favorBtn:SetShown(favorNeed ~= nil)
     dataEntry.where:SetText(where)
     local whVal = (where ~= "") and (dataEntry.where:GetStringHeight() or 0) or 0
     dataEntry.desc:SetHeight(math.max(50, (dataEntry.descBase or 170) - whVal))
@@ -1036,11 +1396,17 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     local cbCan = RecipeBrowserWindow.buildCheck(menu, "canLearnOnly", "canLearnOnly")
     local cbFaction = RecipeBrowserWindow.buildCheck(menu, "hideOtherFaction", "hideOtherFaction")
     local cbUnknown = RecipeBrowserWindow.buildCheck(menu, "hideUnknownSource", "hideUnknownSource")
+    local cbFav = RecipeBrowserWindow.buildCheck(menu, "onlyFavorites", "onlyFavorites")
+    local cbProfit = RecipeBrowserWindow.buildCheck(menu, "onlyProfit", "onlyProfit")
+    -- bought with a currency or token items (Merchant's Favor ...); needs a reputation
+    local cbCurrency = RecipeBrowserWindow.buildCheck(menu, "onlyCurrency", "onlyCurrency")
+    local cbRep = RecipeBrowserWindow.buildCheck(menu, "onlyRep", "onlyRep")
     windowFrame.cbHide, windowFrame.cbCan, windowFrame.cbAll, windowFrame.cbFaction = cbHide, cbCan, cbAll, cbFaction
-    windowFrame.checks = { cbNew, cbCap, cbHide, cbCan, cbAll, cbFaction, cbUnknown }
+    windowFrame.cbCurrency, windowFrame.cbRep = cbCurrency, cbRep
+    windowFrame.checks = { cbNew, cbCap, cbHide, cbCan, cbAll, cbFaction, cbUnknown, cbFav, cbProfit, cbCurrency, cbRep }
 
     function windowFrame.LayoutFilterMenu()
-        local itemEntries = { cbNew, cbCap, cbFaction, cbUnknown }
+        local itemEntries = { cbFav, cbProfit, cbNew, cbCurrency, cbRep, cbCap, cbFaction, cbUnknown }
         if learnedMode then
             itemEntries[#itemEntries + 1] = cbHide
             itemEntries[#itemEntries + 1] = cbCan
@@ -1067,6 +1433,10 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
         if ns.DB.cap then nodeEntry = nodeEntry + 1 end
         if ns.DB.hideOtherFaction then nodeEntry = nodeEntry + 1 end
         if ns.DB.hideUnknownSource then nodeEntry = nodeEntry + 1 end
+        if ns.DB.onlyFavorites then nodeEntry = nodeEntry + 1 end
+        if ns.DB.onlyProfit then nodeEntry = nodeEntry + 1 end
+        if ns.DB.onlyCurrency then nodeEntry = nodeEntry + 1 end
+        if ns.DB.onlyRep then nodeEntry = nodeEntry + 1 end
         if learnedMode then
             if ns.DB.hideLearned then nodeEntry = nodeEntry + 1 end
             if ns.DB.canLearnOnly then nodeEntry = nodeEntry + 1 end
@@ -1105,6 +1475,27 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
         rowWidget.text:SetWordWrap(false)
         rowWidget.right = rowWidget:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         rowWidget.right:SetPoint("RIGHT", -4, 0)
+        -- the profit of one craft at auction prices (profitable recipes only)
+        rowWidget.profit = rowWidget:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        rowWidget.profit:SetPoint("RIGHT", rowWidget.right, "LEFT", -6, 0)
+        rowWidget.profit:SetJustifyH("RIGHT")
+        rowWidget.profit:SetWordWrap(false)
+        rowWidget.profit:Hide()
+        -- the favorite star of a recipe row (a click puts it in or takes it out)
+        local star = CreateFrame("Button", nil, rowWidget)
+        star:SetSize(16, 16)
+        star:SetPoint("LEFT", 3, 0)
+        star.tex = star:CreateTexture(nil, "ARTWORK")
+        star.tex:SetAllPoints()
+        star:SetScript("OnClick", function(self) RecipeBrowserWindow.toggleFavorite(self.recipe) end)
+        star:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(RecipeBrowserWindow.isFavorite(self.recipe) and L.favRemove or L.favAdd, 1, 0.82, 0)
+            GameTooltip:Show()
+        end)
+        star:SetScript("OnLeave", GameTooltip_Hide)
+        star:Hide()
+        rowWidget.star = star
         rowWidget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         rowWidget:SetScript("OnClick", function(self, button)
             local recordEntry = self.entry
@@ -1130,6 +1521,13 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
             local recordEntry = self.entry
             if recordEntry and recordEntry.recipe then
                 RecipeBrowserWindow.presentItemTooltip(self, recordEntry.recipe[R_ITEM], recordEntry.recipe[R_SPELL])
+                local okProfit, profitLine = pcall(RecipeBrowserWindow.profitText, recordEntry.recipe)
+                if okProfit and profitLine then
+                    GameTooltip:AddLine(" ")
+                    GameTooltip:AddLine(L.profitTip, 0.655, 0.725, 0.773)
+                    GameTooltip:AddLine(profitLine, 1, 1, 1)
+                    GameTooltip:Show()
+                end
                 if SlashCmdList and SlashCmdList.EZWOWMAPFINDER and L.rightClickFindMap then
                     GameTooltip:AddLine(" ")
                     GameTooltip:AddLine(L.rightClickFindMap, 0.294, 0.784, 0.910)
@@ -1163,7 +1561,9 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     end)
 
     windowFrame.empty = left:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    windowFrame.empty:SetPoint("CENTER")
+    windowFrame.empty:SetPoint("LEFT", 14, 0)
+    windowFrame.empty:SetPoint("RIGHT", -26, 0)
+    windowFrame.empty:SetJustifyH("CENTER")
     windowFrame.empty:SetText(L.noRecipes)
 
     local dataEntry = CreateFrame("Frame", nil, windowFrame, "BackdropTemplate")
@@ -1211,9 +1611,36 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     mapBtn:HookScript("OnLeave", GameTooltip_Hide)
     dataEntry.mapBtn = mapBtn
 
+    -- the favorite star of the shown recipe
+    local starBtn = CreateFrame("Button", nil, dataEntry)
+    starBtn:SetSize(22, 22)
+    starBtn:SetPoint("RIGHT", mapBtn, "LEFT", -6, 0)
+    starBtn.tex = starBtn:CreateTexture(nil, "ARTWORK")
+    starBtn.tex:SetAllPoints()
+    starBtn:SetScript("OnClick", function() if selectedRecipe then RecipeBrowserWindow.toggleFavorite(selectedRecipe) end end)
+    starBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(RecipeBrowserWindow.isFavorite(selectedRecipe) and L.favRemove or L.favAdd, unpack(Theme.accent))
+        GameTooltip:AddLine(L.favTip, 0.929, 0.957, 0.969, true)
+        GameTooltip:Show()
+    end)
+    starBtn:SetScript("OnLeave", GameTooltip_Hide)
+    dataEntry.star = starBtn
+
+    -- a recipe paid with Merchant's Favor: the crates at auction prices (hover), the trade representative (click)
+    local favorBtn = RecipeBrowserWindow.createRecipeFlatButton(dataEntry, 102, 22, false, function()
+        RecipeBrowserWindow.findFavorIntake()
+    end)
+    favorBtn:SetPoint("TOPRIGHT", dataEntry, "TOPRIGHT", -14, -71)
+    favorBtn:SetText(L.favorRoute)
+    favorBtn:HookScript("OnEnter", function(self) RecipeBrowserWindow.showFavorTooltip(self, self.need) end)
+    favorBtn:HookScript("OnLeave", GameTooltip_Hide)
+    favorBtn:Hide()
+    dataEntry.favorBtn = favorBtn
+
     dataEntry.name = dataEntry:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     dataEntry.name:SetPoint("TOPLEFT", iconTex, "TOPRIGHT", 12, -4)
-    dataEntry.name:SetPoint("RIGHT", mapBtn, "LEFT", -8, 0)
+    dataEntry.name:SetPoint("RIGHT", starBtn, "LEFT", -8, 0)
     dataEntry.name:SetJustifyH("LEFT")
 
     dataEntry.source = dataEntry:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1324,6 +1751,32 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
             if self:IsShown() then RecipeBrowserWindow.refreshActiveView() end
         end)
     end)
+
+    -- favor rewards learned, favor gained or new auction prices: the favor line of the shown recipe again;
+    -- new auction prices also change the craft profits of the list
+    if ns.Favor and ns.Favor.OnChanged then
+        ns.Favor.OnChanged(function()
+            if windowFrame:IsShown() and selectedRecipe and not windowFrame.pendingFavor then
+                windowFrame.pendingFavor = true
+                C_Timer.After(0.3, function()
+                    windowFrame.pendingFavor = nil
+                    if windowFrame:IsShown() and selectedRecipe then refreshDetail() end
+                end)
+            end
+        end)
+    end
+    local prices = ns.Leveling and ns.Leveling.Prices
+    if prices and prices.OnChanged then
+        prices.OnChanged(function()
+            if windowFrame:IsShown() and not windowFrame.pendingProfit then
+                windowFrame.pendingProfit = true
+                C_Timer.After(0.3, function()
+                    windowFrame.pendingProfit = nil
+                    if windowFrame:IsShown() then RecipeBrowserWindow.refreshActiveView() end
+                end)
+            end
+        end)
+    end
 
     table.insert(UISpecialFrames, "EzWoWProfessionRecipesFrame")
 end

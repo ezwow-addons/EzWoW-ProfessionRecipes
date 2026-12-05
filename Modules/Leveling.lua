@@ -22,6 +22,7 @@ Leveling.Prices = Prices
 local R_SPELL, R_ITEM = ns.R_SPELL or 1, ns.R_ITEM or 2
 local R_ORANGE, R_YELLOW, R_GREEN, R_GREY = ns.R_ORANGE or 4, ns.R_YELLOW or 5, ns.R_GREEN or 6, ns.R_GREY or 7
 local R_FLAGS, R_QTY, R_REAG = ns.R_FLAGS or 8, ns.R_QTY or 9, ns.R_REAG or 13
+local R_TOOLS = ns.R_TOOLS or 18
 local F_TRAINER = ns.F_TRAINER or 2
 
 Leveling.MAX_SKILL = 300
@@ -81,9 +82,14 @@ end
 --                        "other" ones are only used where nothing learned or taught gives skill
 --   opts.price(item)     unit price in copper and its source ("ah" | "vendor"), or nil
 --   opts.owned(item)     count in the bags and the bank
+--   opts.tools(r)        tools a recipe needs (default: its R_TOOLS field, keys of ns.Tools)
+--   opts.toolItems(key)  the items that serve as a tool (default: ns.Tools)
 -- returns { steps, make, buy, total, unknown, byAuction, byVendor, saved, totalCrafts }
 --   steps: { recipe, kind, from, to, expected, crafts, chance, cost, unknown, color,
---            segments = { { color, from, to } } (where it turns yellow / green), reuse }
+--            segments = { { color, from, to } } (where it turns yellow / green), reuse,
+--            toolStep (the step that makes its missing tool), buyTools (tool items to buy for it) }
+--          or { recipe, tool = key, toolItem, forStep, from = to, crafts = 1, ... } (one tool made, right
+--             before the first step that needs it)
 --          or { train = true, at } (train the next rank there) or { gap = true, from, to }
 --   make:  { item, need, have, crafts, recipe, kind, steps } items made instead of bought
 --   buy:   { item, need, have, buy, unit, source, cost, steps } (steps: the steps that use it)
@@ -235,6 +241,76 @@ function Leveling.BuildPlan(recipes, opts)
         end
     end
 
+    -- tools (2026-12-04 user: "마법 막대 같은 필요한 건 무조건 하나는 만들게"): a step whose recipe needs a tool
+    -- that nothing in the bags or bank and no earlier step serves as gets one, right before it: made with the
+    -- lowest recipe of this profession the character has or a trainer teaches (the tool's own tool first), or
+    -- else bought (on the shopping list)
+    local toolsOf = opts.tools or function(r) return r[R_TOOLS] end
+    local toolItemsOf = opts.toolItems or Leveling.ToolItems
+    local held = {}
+    local function holds(item)
+        if held[item] == nil then held[item] = (tonumber(ownedOf(item)) or 0) > 0 end
+        return held[item]
+    end
+    local function served(items)
+        for _, it in ipairs(items) do
+            if holds(it) then return true end
+        end
+        return false
+    end
+    local function addTools(r, s, made, bought, depth)
+        local keys = toolsOf(r)
+        for _, key in ipairs(type(keys) == "table" and keys or {}) do
+            local items = toolItemsOf(key)
+            items = type(items) == "table" and items or {}
+            if #items > 0 and not served(items) then
+                local mk, buy, buyU
+                for _, it in ipairs(items) do
+                    local p = producers[it]
+                    local o = p and (tonumber(p.r[R_ORANGE]) or 0)
+                    if p and s >= o and (not mk or o < (tonumber(mk.p.r[R_ORANGE]) or 0)) then mk = { item = it, p = p } end
+                    local u = buyUnit(it)
+                    if u and (not buyU or u < buyU) then buy, buyU = it, u end
+                end
+                if mk and depth < 3 then
+                    local own = {}
+                    addTools(mk.p.r, s, made, own, depth + 1)
+                    local chance = Leveling.Chance(mk.p.r, s)
+                    local cost, unknown = recipeCost(mk.p.r, s)
+                    local color = Leveling.Color(mk.p.r, s)
+                    made[#made + 1] = { recipe = mk.p.r, kind = mk.p.kind, tool = key, toolItem = mk.item, from = s, to = s,
+                                        expected = 1, chance = chance, lastChance = chance, cost = cost, unknown = unknown,
+                                        color = color, segments = { { color = color, from = s, to = s } },
+                                        buyTools = #own > 0 and own or nil }
+                    held[mk.item] = true
+                else
+                    buy = buy or items[1]
+                    bought[#bought + 1] = buy
+                    held[buy] = true
+                end
+            end
+        end
+    end
+    local withTools = {}
+    for _, st in ipairs(steps) do
+        if st.recipe then
+            local made, bought = {}, {}
+            addTools(st.recipe, st.from, made, bought, 0)
+            for _, t in ipairs(made) do
+                t.forStep = st
+                withTools[#withTools + 1] = t
+            end
+            if #made > 0 then st.toolStep = made[1] end
+            if #bought > 0 then st.buyTools = bought end
+            withTools[#withTools + 1] = st
+            local product = tonumber(st.recipe[R_ITEM]) or 0
+            if product > 0 then held[product] = true end
+        else
+            withTools[#withTools + 1] = st
+        end
+    end
+    plan.steps, steps = withTools, withTools
+
     -- reagents of every step, in order: what an earlier step made (bolts of cloth) is
     -- used first; an item is made (not bought) where that was the cheaper way
     local need, makeNeed, makeBy = {}, {}, {}
@@ -272,6 +348,10 @@ function Leveling.BuildPlan(recipes, opts)
                         add(need, needOrder, item, qty)
                     end
                 end
+            end
+            for _, item in ipairs(st.buyTools or {}) do
+                use(item, st)
+                add(need, needOrder, item, 1)
             end
             local product = tonumber(st.recipe[R_ITEM]) or 0
             if product > 0 then
@@ -327,6 +407,19 @@ function Leveling.BuildPlan(recipes, opts)
         return a.item < b.item
     end)
     return plan
+end
+
+-- the items that serve as a tool (a Runed Truesilver Rod also serves where a Runed Silver Rod is needed)
+function Leveling.ToolItems(key)
+    local t = type(ns.Tools) == "table" and ns.Tools[key]
+    return type(t) == "table" and type(t[3]) == "table" and t[3] or {}
+end
+
+-- the tool's name in the addon's language
+function Leveling.ToolName(key)
+    local t = type(ns.Tools) == "table" and ns.Tools[key]
+    if type(t) ~= "table" then return nil end
+    return (ns.IS_KO and t[1] or t[2]) or t[1]
 end
 
 -----------------------------------------------------------------------------
@@ -413,6 +506,12 @@ function Leveling.ReagentSet()
             local item = tonumber(r[R_ITEM]) or 0
             if item > 0 then reagentSet[item] = true end
         end
+    end
+    -- the Merchant's Favor crates and their bundles (Modules/Favor.lua prices them)
+    local favor = ns.FavorCrates
+    for _, c in ipairs(type(favor) == "table" and type(favor.crates) == "table" and favor.crates or {}) do
+        reagentSet[c[1]] = true
+        for _, b in ipairs(type(c[7]) == "table" and c[7] or {}) do reagentSet[b[1]] = true end
     end
     return reagentSet
 end
@@ -618,8 +717,9 @@ end
 events:SetScript("OnEvent", function(_, event)
     if event == "AUCTION_HOUSE_SHOW" then
         scan.open = true
-        -- without EzWoW - Tooltip, prices are read once the leveling planner was used
-        if not Prices.TooltipScans() and ns.DB and ns.DB.levelUsed then
+        -- without EzWoW - Tooltip, prices are read once the leveling planner was used (or while the recipe
+        -- list shows only profitable crafts)
+        if not Prices.TooltipScans() and ns.DB and (ns.DB.levelUsed or ns.DB.onlyProfit) then
             local now = (GetServerTime and GetServerTime()) or time()
             local own = type(ns.DB.ahPrices) == "table" and ns.DB.ahPrices[marketKey()]
             if not (type(own) == "table" and now - (tonumber(own.t) or 0) < 900) then
@@ -650,13 +750,15 @@ end)
 local CraftCost = Leveling.CraftCost or {}
 Leveling.CraftCost = CraftCost
 local productIndex                         -- item -> { recipe rows that make it }
+local spellIndex                           -- recipe spell -> its row (rows with reagents)
 
 function CraftCost.BuildIndex()
-    local index = {}
+    local index, spells = {}, {}
     for _, prof in pairs(type(ns.Data) == "table" and ns.Data or {}) do
         for _, r in ipairs(type(prof) == "table" and type(prof.recipes) == "table" and prof.recipes or {}) do
             local item = tonumber(r[R_ITEM])
-            if item and item > 0 and type(r[R_REAG]) == "table" and #r[R_REAG] > 0 then
+            local hasReagents = type(r[R_REAG]) == "table" and #r[R_REAG] > 0
+            if item and item > 0 and hasReagents then
                 local list = index[item]
                 if not list then
                     list = {}
@@ -664,9 +766,11 @@ function CraftCost.BuildIndex()
                 end
                 list[#list + 1] = r
             end
+            local spell = tonumber(r[R_SPELL])
+            if spell and hasReagents and not spells[spell] then spells[spell] = r end
         end
     end
-    productIndex = index
+    productIndex, spellIndex = index, spells
     return index
 end
 pcall(CraftCost.BuildIndex)
@@ -706,6 +810,47 @@ function CraftCost.Unit(item, depth, seen)
     return best, bestMissing
 end
 
+-- (2026-12-04 user: "경매장에서 사서 만들어 팔면 이득인거 제작목록에 표시") one craft of a recipe at auction prices:
+-- the made items sold at their lowest auction price less the house's cut, against the reagents at the
+-- planner's price (a reagent lacking a price that is made itself counts at its craft cost). -> profit, sale,
+-- cost (copper per craft); nil when the made item has no auction price or a reagent has no price.
+-- Kept a minute, or until the prices change (the recipe list asks for every row it draws).
+CraftCost.AUCTION_CUT = 0.05
+local profitCache, profitAt = {}, {}
+local NO_PROFIT = {}
+function CraftCost.Profit(r)
+    if type(r) ~= "table" then return nil end
+    local now = GetTime and GetTime() or 0
+    local hit = profitCache[r]
+    if hit and now - (profitAt[r] or 0) < 60 then
+        if hit == NO_PROFIT then return nil end
+        return hit[1], hit[2], hit[3]
+    end
+    local profit, sale, cost
+    local item = tonumber(r[R_ITEM])
+    if item and item > 0 and type(r[R_REAG]) == "table" and #r[R_REAG] > 0 then
+        local ah = Prices.Auction(item)
+        if ah and ah > 0 then
+            local unit, missing = recipeCost(r, 1, { [item] = true })
+            if missing == 0 and unit > 0 then
+                local qty = max(1, tonumber(r[R_QTY]) or 1)
+                sale = floor(ah * qty * (1 - CraftCost.AUCTION_CUT) + 0.5)
+                cost = floor(unit * qty + 0.5)
+                profit = sale - cost
+            end
+        end
+    end
+    profitCache[r] = profit and { profit, sale, cost } or NO_PROFIT
+    profitAt[r] = now
+    return profit, sale, cost
+end
+
+function CraftCost.ForgetProfits() profitCache, profitAt = {}, {} end
+if Prices.OnChanged then Prices.OnChanged(CraftCost.ForgetProfits) end
+if ns.RecipeCatalogIndex and ns.RecipeCatalogIndex.onDataChanged then
+    ns.RecipeCatalogIndex.onDataChanged(CraftCost.ForgetProfits)
+end
+
 -- coins like the other price lines of item tooltips (coloured number + coin picture); plain: the numbers
 -- keep the surrounding colour (inside the green / red difference). The game's own coin text function is
 -- not there on this client, which left "49s 97c" next to coin pictures (2026-11-26).
@@ -733,6 +878,7 @@ local function money(copper, plain)
     if c > 0 or #parts == 0 then add(c, 3) end
     return table.concat(parts, " ")
 end
+Leveling.Money = money
 
 -- the tooltip line for an item (nil: no recipe makes it, or none of its reagents has a price)
 function CraftCost.Line(item)
@@ -757,10 +903,37 @@ function CraftCost.Line(item)
     return text
 end
 
+-- (2026-12-05 user: "마법부여 제작 비용이 안나오네") the cost of one craft of a recipe (copper) and how many
+-- reagents have no price; nil when no reagent has a price
+function CraftCost.OfRecipe(r)
+    if type(r) ~= "table" or type(r[R_REAG]) ~= "table" or #r[R_REAG] == 0 then return nil end
+    local item = tonumber(r[R_ITEM])
+    local unit, missing = recipeCost(r, 1, item and item > 0 and { [item] = true } or {})
+    local cost = unit * max(1, tonumber(r[R_QTY]) or 1)
+    if cost <= 0 then return nil end
+    return cost, missing
+end
+
+-- the line for a recipe spell's tooltip (an enchant makes no item, so no item tooltip shows its cost):
+-- a recipe that makes an item shows the item's line, one that makes none the cost of one cast
+function CraftCost.SpellLine(spell)
+    local L = ns.L
+    local r = L and spellIndex and spellIndex[spell]
+    if not r then return nil end
+    local item = tonumber(r[R_ITEM])
+    if item and item > 0 then return CraftCost.Line(item) end
+    local cost, missing = CraftCost.OfRecipe(r)
+    if not cost then return nil end
+    local text = "|cffA7B9C5" .. L.craftCost .. ":|r " .. money(cost)
+    if missing > 0 then text = text .. " |cff8398A6" .. L.craftCostMissing:format(missing) .. "|r" end
+    return text
+end
+
 -- EzWoW - Tooltip draws the line right under its auction price (2026-11-26, user: the craft cost under
--- the auction price); it names itself in ns.craftLinesBy when it loads.
-local function drawnElsewhere()
-    local by = ns.craftLinesBy
+-- the auction price); it names itself in ns.craftLinesBy when it loads (ns.craftSpellLinesBy: the spell
+-- line too, versions from 2026-12-05).
+local function drawnElsewhere(key)
+    local by = ns[key or "craftLinesBy"]
     if type(by) ~= "string" then return false end
     local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or _G.IsAddOnLoaded
     if type(fn) ~= "function" then return false end
@@ -783,4 +956,37 @@ function CraftCost.AddLine(tooltip, item)
     if not line then return end
     tooltip:AddLine(line, 1, 1, 1)
     if ns.NoteTooltipLines then ns.NoteTooltipLines(tooltip) end
+end
+
+-- the spell line for EzWoW - Tooltip (nil: setting off, or nothing to show)
+function ns.CraftCostSpellTooltipLine(tooltip, spell)
+    if not (ns.DB and ns.DB.craftCostTooltip ~= false) then return nil end
+    if type(spell) ~= "number" then return nil end
+    return CraftCost.SpellLine(spell)
+end
+
+-- recipe spells (the recipe list of the profession window, spell links): the line when EzWoW - Tooltip
+-- does not draw it
+function CraftCost.OnSpellTooltip(tooltip, data)
+    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+    if not (ns.DB and ns.DB.craftCostTooltip ~= false) or drawnElsewhere("craftSpellLinesBy") then return end
+    local share = _G.EzWoW_Share
+    if type(share) == "table" and type(share.TooltipLinesOn) == "function" then
+        local ok, on = pcall(share.TooltipLinesOn)
+        if ok and on == false then return end
+    end
+    local id = type(data) == "table" and data.id or nil
+    if id == nil or (issecretvalue and issecretvalue(id)) then return end
+    local ok, line = pcall(CraftCost.SpellLine, tonumber(id))
+    if not ok or not line then return end
+    tooltip:AddLine(line, 1, 1, 1)
+    if ns.NoteTooltipLines then ns.NoteTooltipLines(tooltip) end
+    if ns.FlushTooltipTag then pcall(ns.FlushTooltipTag, tooltip) end
+end
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType
+    and Enum.TooltipDataType.Spell then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, function(tooltip, data)
+        pcall(CraftCost.OnSpellTooltip, tooltip, data)
+    end)
 end

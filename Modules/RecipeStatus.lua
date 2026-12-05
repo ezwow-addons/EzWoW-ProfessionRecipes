@@ -392,7 +392,14 @@ end
 local shownItem = setmetatable({}, { __mode = "k" })
 
 function RecipeStatus.onItemTooltip(tooltip, data)
-    if not ezTipsOn() then return end
+    if not ezTipsOn() then
+        -- the click hint of this addon's own button stays (it is no item tip)
+        if tooltip == GameTooltip and ns.AddQuickButtonHint then
+            local ok, added = pcall(ns.AddQuickButtonHint, tooltip)
+            if ok and added and ns.FlushTooltipTag then pcall(ns.FlushTooltipTag, tooltip) end
+        end
+        return
+    end
     pcall(function()
         if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
         if tooltip.IsForbidden and tooltip:IsForbidden() then return end
@@ -404,6 +411,8 @@ function RecipeStatus.onItemTooltip(tooltip, data)
         local craft = ns.Leveling and ns.Leveling.CraftCost
         if craft and craft.AddLine then craft.AddLine(tooltip, itemID) end
     end)
+    -- the click hint of this addon's own button (Modules/QuickAction.lua), after the lines above
+    if tooltip == GameTooltip and ns.AddQuickButtonHint then pcall(ns.AddQuickButtonHint, tooltip) end
     -- last item hook of this addon: one attribution line under everything it added
     if (tooltip == GameTooltip or tooltip == ItemRefTooltip) and ns.FlushTooltipTag then
         pcall(ns.FlushTooltipTag, tooltip)
