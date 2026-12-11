@@ -851,13 +851,33 @@ function QuickCraftAdvisor.inspectBagLocation(tooltip, location)
     if not (location and location.IsBagAndSlot and location:IsBagAndSlot()) then return false end
     local bagID, slotID = location:GetBagAndSlot()
     if not (bagID and slotID and bagID >= 0 and bagID <= 5) then return false end
-    local itemID = C_Item and C_Item.GetItemID and C_Item.GetItemID(location)
-    if not itemID and Item and Item.CreateFromItemLocation then
-        local item = Item:CreateFromItemLocation(location)
-        itemID = item and item.GetItemID and item:GetItemID()
+    local itemID, stackCount
+    if C_Container and C_Container.GetContainerItemInfo then
+        local ok, info = pcall(C_Container.GetContainerItemInfo, bagID, slotID)
+        if ok and (not issecretvalue or not issecretvalue(info)) then
+            -- A bag button can keep its tooltip for a frame after the slot was emptied.
+            if not info then return true end
+            if type(info) == "table" then itemID, stackCount = info.itemID, info.stackCount end
+        end
     end
-    if not itemID then return false end
-    local stackCount = (C_Item and C_Item.GetStackCount and C_Item.GetStackCount(location)) or 1
+    if type(itemID) == "nil" and C_Item and C_Item.GetItemID then
+        local ok, id = pcall(C_Item.GetItemID, location)
+        if not ok then return true end
+        itemID = id
+    end
+    if type(itemID) == "nil" and Item and Item.CreateFromItemLocation then
+        local ok, id = pcall(function()
+            local item = Item:CreateFromItemLocation(location)
+            return item and item.GetItemID and item:GetItemID()
+        end)
+        if ok then itemID = id end
+    end
+    if (issecretvalue and issecretvalue(itemID)) or type(itemID) ~= "number" or itemID <= 0 then return false end
+    if type(stackCount) == "nil" and C_Item and C_Item.GetStackCount then
+        local ok, count = pcall(C_Item.GetStackCount, location)
+        if ok then stackCount = count end
+    end
+    if (issecretvalue and issecretvalue(stackCount)) or type(stackCount) ~= "number" then stackCount = 1 end
     QuickCraftAdvisor.processTooltipItem(tooltip, itemID, bagID, slotID, stackCount, nil)
     return true
 end

@@ -631,6 +631,9 @@ end
 
 local reader = CreateFrame("Frame")
 reader:Hide()
+local profileTime = type(debugprofilestop) == "function" and debugprofilestop or nil
+local AUCTION_READ_MS = 2
+local AUCTION_BATCH = profileTime and 800 or 150
 local function finish(found)
     reader:Hide()
     scan.busy, scan.waiting = false, nil
@@ -644,19 +647,22 @@ local function finish(found)
     changed()
 end
 
-reader:SetScript("OnUpdate", function(self)
+reader:SetScript("OnUpdate", function()
     local api = C_AuctionHouse
     local wanted, found = Leveling.ReagentSet(), scan.found
-    local last = min(scan.index + 800, scan.total) - 1
-    for i = scan.index, last do
-        local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(api.GetReplicateItemInfo, i)
+    local started = profileTime and profileTime()
+    local first = scan.index
+    local last = min(first + AUCTION_BATCH, scan.total) - 1
+    for index = first, last do
+        local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(api.GetReplicateItemInfo, index)
         itemID, count, buyout = tonumber(itemID), tonumber(count) or 0, tonumber(buyout) or 0
         if ok and itemID and wanted[itemID] and buyout > 0 then
             local unit = max(1, floor(buyout / max(1, count)))
             if not found[itemID] or unit < found[itemID] then found[itemID] = unit end
         end
+        scan.index = index + 1
+        if started and (scan.index - first) % 8 == 0 and profileTime() - started >= AUCTION_READ_MS then break end
     end
-    scan.index = last + 1
     if scan.index >= scan.total then finish(found) end
 end)
 

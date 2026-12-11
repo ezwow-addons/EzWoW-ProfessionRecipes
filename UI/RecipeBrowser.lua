@@ -193,6 +193,7 @@ function RecipeBrowserWindow.getRecipeSearchBlob(r)
             (r[R_SRC_EN] or ""):lower(),
             tostring(r[R_SPELL] or ""),
             tostring(r[R_ITEM] or ""),
+            tostring(r[ns.R_BOOK or 20] or ""),
         }
         for _, rgVal in ipairs(r[R_REAG]) do
             parts[#parts + 1] = tostring(rgVal[1])
@@ -402,12 +403,33 @@ function RecipeBrowserWindow.sortRecipeEntryList(list)
     end)
 end
 
+function RecipeBrowserWindow.getCollapsedRecipeGroups()
+    if panelFrameEntry.searchCollapsed then return panelFrameEntry.searchCollapsed end
+    local collapsed = ns.DB.collapsed
+    collapsed[currentProf] = collapsed[currentProf] or {}
+    return collapsed[currentProf]
+end
+
+function RecipeBrowserWindow.appendRecipeGroup(category, name, recipes, collapsed, icon)
+    listEntries[#listEntries + 1] = {
+        header = true, cat = category, name = name, n = #recipes, collapsed = collapsed, icon = icon,
+    }
+    if collapsed then return end
+    RecipeBrowserWindow.sortRecipeEntryList(recipes)
+    for _, r in ipairs(recipes) do listEntries[#listEntries + 1] = { recipe = r } end
+end
+
 function RecipeBrowserWindow.rebuildFilteredRecipeEntries()
     wipe(listEntries)
     panelFrameEntry.matchCount, panelFrameEntry.totalCount = 0, 0
     local payloadData2 = currentProf and ns.Data[currentProf]
     if not payloadData2 then return end
     local query = panelFrameEntry.search:GetText():gsub("^%s+", ""):gsub("%s+$", "")
+    if panelFrameEntry.groupSearchQuery ~= query then
+        panelFrameEntry.groupSearchQuery = query
+        panelFrameEntry.searchCollapsed = query ~= "" and {} or nil
+    end
+    local collapsed = RecipeBrowserWindow.getCollapsedRecipeGroups()
     panelFrameEntry.totalCount = #payloadData2.recipes
 
     if ns.DB.searchAll and query ~= "" and not learnedMode then
@@ -421,9 +443,8 @@ function RecipeBrowserWindow.rebuildFilteredRecipeEntries()
                     if RecipeBrowserWindow.doesRecipeMatchFilter(r, query) then list[#list + 1] = r end
                 end
                 if #list > 0 then
-                    RecipeBrowserWindow.sortRecipeEntryList(list)
-                    listEntries[#listEntries + 1] = { header = true, cat = "p" .. anchorTarget.id, name = resolveProfName(anchorTarget), n = #list, icon = anchorTarget.icon }
-                    for _, r in ipairs(list) do listEntries[#listEntries + 1] = { recipe = r } end
+                    local category = "p" .. anchorTarget.id
+                    RecipeBrowserWindow.appendRecipeGroup(category, resolveProfName(anchorTarget), list, collapsed[category], anchorTarget.icon)
                     panelFrameEntry.matchCount = panelFrameEntry.matchCount + #list
                 end
             end
@@ -443,32 +464,20 @@ function RecipeBrowserWindow.rebuildFilteredRecipeEntries()
     local order, visitedMap = {}, {}
     for _, themeColor in ipairs(payloadData2.cats) do order[#order + 1] = { themeColor[1], resolveCatName(themeColor[2], themeColor[3]) }; visitedMap[themeColor[1]] = true end
     for themeColor in pairs(byCat) do if not visitedMap[themeColor] then order[#order + 1] = { themeColor, L.otherCat } end end
-    local searching = query and query ~= ""
-    local collapsed = ns.DB.collapsed[currentProf] or {}
     if not ns.DB.onlyFavorites then
         local favs = {}
         for _, r in ipairs(payloadData2.recipes) do
             if RecipeBrowserWindow.isFavorite(r) and RecipeBrowserWindow.doesRecipeMatchFilter(r, query) then favs[#favs + 1] = r end
         end
         if #favs > 0 then
-            RecipeBrowserWindow.sortRecipeEntryList(favs)
-            local hasCollapsed = collapsed.fav and not searching
-            listEntries[#listEntries + 1] = { header = true, cat = "fav", name = RecipeBrowserWindow.starMark() .. " " .. L.favorites, n = #favs, collapsed = hasCollapsed }
-            if not hasCollapsed then
-                for _, r in ipairs(favs) do listEntries[#listEntries + 1] = { recipe = r } end
-            end
+            RecipeBrowserWindow.appendRecipeGroup("fav", RecipeBrowserWindow.starMark() .. " " .. L.favorites, favs, collapsed.fav)
         end
     end
     for _, themeColor in ipairs(order) do
         local list = byCat[themeColor[1]]
         if list then
-            RecipeBrowserWindow.sortRecipeEntryList(list)
             panelFrameEntry.matchCount = panelFrameEntry.matchCount + #list
-            local hasCollapsed = collapsed[themeColor[1]] and not searching
-            listEntries[#listEntries + 1] = { header = true, cat = themeColor[1], name = themeColor[2], n = #list, collapsed = hasCollapsed }
-            if not hasCollapsed then
-                for _, r in ipairs(list) do listEntries[#listEntries + 1] = { recipe = r } end
-            end
+            RecipeBrowserWindow.appendRecipeGroup(themeColor[1], themeColor[2], list, collapsed[themeColor[1]])
         end
     end
 end
@@ -495,23 +504,20 @@ function RecipeBrowserWindow.renderVisibleRecipeRows()
                 rowWidget.star:Hide()
                 rowWidget.profit:Hide()
                 rowWidget.text:SetPoint("RIGHT", rowWidget, "RIGHT", -34, 0)
-                rowWidget.text:SetPoint("LEFT", 22, 0)
+                rowWidget.text:SetPoint("LEFT", recordEntry.icon and 38 or 22, 0)
                 rowWidget.text:SetText("|cffeba86a" .. recordEntry.name .. "|r")
                 rowWidget.right:SetText("|cffa7b9c5" .. recordEntry.n .. "|r")
                 rowWidget.hl:SetShown(false)
                 rowWidget.headerBg:Show()
-                if recordEntry.icon then
-                    rowWidget.toggle:SetTexture(recordEntry.icon)
-                    rowWidget.toggle:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                else
-                    rowWidget.toggle:SetTexture(recordEntry.collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
-                    rowWidget.toggle:SetTexCoord(0, 1, 0, 1)
-                end
+                rowWidget.toggle:SetTexture(recordEntry.collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
                 rowWidget.toggle:Show()
+                rowWidget.professionIcon:SetTexture(recordEntry.icon)
+                rowWidget.professionIcon:SetShown(recordEntry.icon ~= nil)
             else
                 local r = recordEntry.recipe
                 rowWidget.headerBg:Hide()
                 rowWidget.toggle:Hide()
+                rowWidget.professionIcon:Hide()
                 rowWidget.star.recipe = r
                 RecipeBrowserWindow.paintStar(rowWidget.star.tex, RecipeBrowserWindow.isFavorite(r))
                 rowWidget.star:Show()
@@ -553,6 +559,26 @@ function RecipeBrowserWindow.refreshActiveView()
     RecipeBrowserWindow.rebuildFilteredRecipeEntries()
     RecipeBrowserWindow.renderVisibleRecipeRows()
     refreshDetail()
+end
+
+function RecipeBrowserWindow.setAllRecipeGroupsCollapsed(collapse)
+    local profession = currentProf and ns.Data[currentProf]
+    if not profession then return end
+
+    local collapsed = RecipeBrowserWindow.getCollapsedRecipeGroups()
+    if panelFrameEntry.searchCollapsed then
+        for _, entry in ipairs(listEntries) do
+            if entry.header then collapsed[entry.cat] = collapse or nil end
+        end
+    else
+        wipe(collapsed)
+        if collapse then
+            collapsed.fav = true
+            for _, r in ipairs(profession.recipes) do collapsed[r[R_CAT]] = true end
+        end
+    end
+    scrollOffset = 0
+    RecipeBrowserWindow.refreshActiveView()
 end
 
 -- The client lets go of item data now and then (2026-12-04 user's video: the made item's lines and its name
@@ -908,6 +934,11 @@ function RecipeBrowserWindow.favorLine(need)
     return "|cffA7B9C5" .. L.favorLabel .. ":|r " .. table.concat(parts, " · ")
 end
 
+local favorIntakes = {
+    [256386] = { place = "currencyFavorHorde", quest = 98248, label = 280180 },
+    [256390] = { place = "currencyFavorAlliance", quest = 98247, label = 280179 },
+}
+
 local function intakeText()
     local F = ns.Favor
     local npc, mapID, name = F.Intake()
@@ -917,6 +948,8 @@ local function intakeText()
         local ok, n = pcall(share.SourceName, "n" .. npc, ns.ACTIVE_LANG)
         if ok and type(n) == "string" and n ~= "" then name = n end
     end
+    local intake = favorIntakes[npc]
+    if intake then return name, name .. " · " .. L[intake.place], intake end
     local zone
     if mapID and C_Map and C_Map.GetMapInfo then
         local ok, info = pcall(C_Map.GetMapInfo, mapID)
@@ -932,8 +965,9 @@ function RecipeBrowserWindow.showFavorTooltip(owner, need)
     GameTooltip:SetText(L.favorLabel, unpack(Theme.accent))
     local line = RecipeBrowserWindow.favorLine(need)
     if line then GameTooltip:AddLine(line, 1, 1, 1, true) end
-    local name, where = intakeText()
+    local _, where = intakeText()
     GameTooltip:AddLine(L.favorTipHow:format(where or "?"), 0.655, 0.725, 0.773, true)
+    GameTooltip:AddLine(L.favorDeliveryQuests, 0.655, 0.725, 0.773, true)
     GameTooltip:AddLine(" ")
     -- the cheapest first, its price in front: all the crates for the favor still to get (or one favor's cost)
     local plan = F.Plan(need)
@@ -963,10 +997,8 @@ function RecipeBrowserWindow.showFavorTooltip(owner, need)
         end
         shown = shown + 1
     end
-    if name and SlashCmdList and type(SlashCmdList.EZWOWMAPFINDER) == "function" then
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(L.favorTipClick:format(name), 0.294, 0.784, 0.910)
-    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(L.currencyOpenFavor, 0.294, 0.784, 0.910)
     GameTooltip:Show()
 end
 
@@ -976,6 +1008,421 @@ function RecipeBrowserWindow.findFavorIntake()
     if RecipeBrowserWindow.launchInMapFinder("N " .. name) then return end
     print("|cffeba86aEzWoW - Profession Recipes|r: " .. L.favorTurnIn:format(where or name))
 end
+
+-----------------------------------------------------------------------------
+-- Currency tab
+-----------------------------------------------------------------------------
+do
+    local Panel = {}
+    ns.CurrencyPanel = Panel
+    local frame, selected, target = nil, "favor", nil
+    local WIDTH, HEIGHT, LEFT = 696, 534, 15
+    local CONTENT = WIDTH - LEFT - 31
+    local ticket, faireFaction = 515, 909
+    local faireIntroQuests = { Alliance = 7905, Horde = 7926 }
+    local faireGoals = {
+        { label = "currencyFaireBagGoal", cost = 50, level = 6 },
+        { label = "currencyFaireJewelryGoal", cost = 1200, level = 55 },
+    }
+    local faireTiers = { {1, 1, 500}, {10, 4, 1100}, {20, 8, 1700}, {30, 12, 2500}, {40, 20} }
+    local faireVendors = {
+        { "예브 네블기어", "Yebb Neblegear", {{5134,5,1}, {11407,5,2}, {4582,5,3}, {5117,5,4}, {11404,10,5}, {19933,10,5}} },
+        { "케리 힉스", "Kerri Hicks", {{3240,10,1}, {3486,7,2}, {3835,3,3}, {7945,1,4}, {12644,8,5}} },
+        { "린링", "Rinling", {{4363,5,1}, {4375,7,2}, {9313,36,3}, {11590,6,4}, {15994,6,5}} },
+        { "크로노스", "Chronos", {{2309,3,1}, {2314,3,2}, {5739,3,3}, {8185,1,4}, {15564,8,5}} },
+    }
+
+    local function number(value)
+        if issecretvalue and issecretvalue(value) then return nil end
+        return type(value) == "number" and value or nil
+    end
+
+    local function read(fn, ...)
+        if type(fn) ~= "function" then return nil end
+        local ok, value = pcall(fn, ...)
+        if ok and not (issecretvalue and issecretvalue(value)) then return value end
+    end
+
+    local function count(id)
+        return number(read(C_Item and C_Item.GetItemCount, id, false)) or 0
+    end
+
+    local function price(id)
+        local prices = ns.Leveling and ns.Leveling.Prices
+        local value = prices and number(read(prices.Unit, id))
+        if value and value > 0 then return value end
+    end
+
+    local function favorGuide(need)
+        local favor = ns.Favor
+        local have = favor.Have()
+        local left = need and have and math.max(0, need - have) or nil
+        local _, location, intake = intakeText()
+        local bonus
+        if intake then
+            local quests = C_QuestLog
+            local status = L.currencyShippingStart
+            if read(quests and quests.IsQuestFlaggedCompleted, intake.quest) then
+                status = L.currencyShippingDone
+            elseif read(quests and quests.IsOnQuest, intake.quest) then
+                status = L.currencyShippingActive
+            elseif count(intake.label) > 0 then
+                status = L.currencyShippingHeld
+            end
+            bonus = L.currencyShipping:format(status)
+        end
+        local rows, sealedSeen, sealedTotal = {}, {}, 0
+        for _, route in ipairs(favor.Routes(left)) do
+            if not route.low and not sealedSeen[route.sealed] then
+                sealedSeen[route.sealed] = true
+                sealedTotal = sealedTotal + count(route.sealed)
+            end
+            local first = route.row[7] and route.row[7][1]
+            local item, needed = route.item, route.count
+            if not item and first then item, needed = first[1], first[2] end
+            local crateCount = count(route.crate)
+            local bundles, hasBundle = {}, false
+            for _, option in ipairs(route.row[7] or {}) do
+                local held = count(option[1])
+                if held >= option[2] then hasBundle = true end
+                bundles[#bundles + 1] = ("%s  %d / %d"):format(favor.GoodsName(route.row, option[1]), held, option[2])
+            end
+            local materials = item and ("%s %d / %d"):format(favor.GoodsName(route.row, item), count(item), needed) or L.currencyUnknown
+            local description = L.currencyCrateBag:format(crateCount) .. " · " .. materials
+            local ready = not route.low and crateCount > 0 and hasBundle
+            if route.low then
+                description = description .. " · " .. L.favorNeedLevel:format(route.level)
+            elseif ready then
+                description = description .. " · " .. L.currencyCanSeal
+            end
+            local estimate
+            if route.needCost then
+                estimate = ("×%d  %s"):format(route.crates, favorMoney(route.needCost))
+            elseif route.per then
+                estimate = L.favorPerOne:format(favorMoney(route.per))
+            elseif route.total then
+                estimate = favorMoney(route.total)
+            end
+            rows[#rows + 1] = {id = route.crate, title = favor.CrateName(route.row), detail = description,
+                gain = route.favor and L.favorAmount:format(route.favor) or L.favorUnknown,
+                price = estimate or L.currencyNoPrice, bundles = bundles, ready = ready, low = route.low}
+        end
+        return {
+            have = have, need = need, place = location, rows = rows, bonus = bonus,
+            guide = {
+                {L.currencyFindCrate, L.currencyFavor1},
+                {L.currencyFillCrate, L.currencyFavor2},
+                {L.currencyTurnInCrate, L.currencyFavor3},
+            },
+            ready = sealedTotal > 0 and L.currencySealedReady:format(sealedTotal) or nil,
+            heading = left and left > 0 and L.currencyFavorGoalRoutes:format(left) or L.currencyFavorRoutes,
+            note = L.currencyFavorPriceNote,
+        }
+    end
+
+    local function darkmoonGuide()
+        local info = read(C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo, ticket)
+        local have = type(info) == "table" and number(info.quantity) or nil
+        local reputation = read(C_Reputation and C_Reputation.GetFactionDataByID, faireFaction)
+        local characterLevel = number(read(UnitLevel, "player")) or 0
+        local rank = type(reputation) == "table" and number(reputation.reaction)
+        local standing = type(reputation) == "table" and number(reputation.currentStanding)
+        local baseline = type(reputation) == "table" and number(reputation.currentReactionThreshold)
+        local neutralProgress = rank == 4 and standing and baseline and (standing - baseline)
+        local rows = {}
+        for _, vendor in ipairs(faireVendors) do
+            for _, reward in ipairs(vendor[3]) do
+                local item, needed = reward[1], reward[2]
+                local tier = faireTiers[reward[3]]
+                local low = characterLevel > 0 and characterLevel < tier[1]
+                local locked = tier[3] and ((rank and rank > 4) or (neutralProgress and neutralProgress >= tier[3]))
+                local held, unit = count(item), price(item)
+                local npc = ns.ACTIVE_LANG == "ko" and vendor[1] or vendor[2]
+                local detail = L.currencyTurnIn:format(npc, held, needed, tier[1])
+                local ready = not low and not locked and held >= needed
+                if locked then detail = detail .. " · " .. L.currencyRepLimit end
+                if ready then detail = detail .. " · " .. L.currencyCanTurnIn end
+                local title = ns.ItemName and ns.ItemName(item) or ("#" .. item)
+                rows[#rows + 1] = {
+                    id = item, title = title, detail = detail, gain = L.currencyTickets:format(tier[2]),
+                    price = unit and L.currencyPerTicket:format(favorMoney(unit * needed / tier[2])) or L.currencyNoPrice,
+                    cost = unit and unit * needed / tier[2] or math.huge,
+                    ready = ready, low = low or locked == true,
+                }
+            end
+        end
+        table.sort(rows, function(a, b)
+            if a.low ~= b.low then return not a.low end
+            if a.ready ~= b.ready then return a.ready end
+            if a.cost ~= b.cost then return a.cost < b.cost end
+            return a.id < b.id
+        end)
+        local faction = read(UnitFactionGroup, "player")
+        local quest = faireIntroQuests[faction]
+        local quests = C_QuestLog
+        local bonus = L.currencyFaireIntro
+        if quest and read(quests and quests.IsQuestFlaggedCompleted, quest) then
+            bonus = L.currencyFaireIntroDone
+        elseif quest and read(quests and quests.IsOnQuest, quest) then
+            bonus = L.currencyFaireIntroActive
+        end
+        local rewards = {}
+        for _, goal in ipairs(faireGoals) do
+            local status = L.currencyTickets:format(goal.cost)
+            if have and have < goal.cost then
+                status = status .. " · " .. L.currencyShort:format(goal.cost - have)
+            elseif have and characterLevel >= goal.level then
+                status = status .. " · " .. L.currencyTicketsReady
+            end
+            rewards[#rewards + 1] = L[goal.label]:format(goal.level) .. "  |cffffcc80" .. status .. "|r"
+        end
+        return {
+            have = have, rows = rows, bonus = bonus, rewards = rewards,
+            guide = {
+                {L.currencyFaireCheck, L.currencyFaire1},
+                {L.currencyFaireTickets, L.currencyFaire2},
+                {L.currencyFaireRedeem, L.currencyFaire3},
+            },
+            place = L.currencyFaireVenue, heading = L.currencyFaireRoutes, note = L.currencyFairePriceNote,
+        }
+    end
+
+    function Panel.Data(kind, need)
+        if kind == "darkmoon" then return darkmoonGuide() end
+        if ns.Favor then return favorGuide(need) end
+    end
+
+    local function label(parent, template, x, y, width)
+        local text = parent:CreateFontString(nil, "OVERLAY", template)
+        text:SetPoint("TOPLEFT", x, y)
+        text:SetWidth(width)
+        text:SetJustifyH("LEFT")
+        text:SetJustifyV("TOP")
+        text:SetWordWrap(true)
+        return text
+    end
+
+    local function deck(parent, background, name)
+        local card = CreateFrame("Frame", name, parent, "BackdropTemplate")
+        ns.UIKit:ApplyBackdrop(card, 1, 1)
+        card:SetBackdropColor(unpack(background or Theme.bgSub))
+        card:SetBackdropBorderColor(unpack(Theme.border))
+        return card
+    end
+
+    local function makeRoute(parent)
+        local row = deck(parent, {.105, .145, .18, 1})
+        row:SetWidth(CONTENT)
+        row.marker = row:CreateTexture(nil, "ARTWORK")
+        row.marker:SetPoint("TOPLEFT", 1, -1)
+        row.marker:SetPoint("BOTTOMLEFT", 1, 1)
+        row.marker:SetWidth(3)
+        local icon = CreateFrame("Button", nil, row)
+        icon:SetSize(31, 31)
+        icon:SetPoint("TOPLEFT", 11, -9)
+        icon.texture = icon:CreateTexture(nil, "ARTWORK")
+        icon.texture:SetAllPoints()
+        icon.texture:SetTexCoord(.08, .92, .08, .92)
+        icon:SetScript("OnEnter", function(self)
+            if not (row.entry and GameTooltip) then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.entry.id)
+            else GameTooltip:SetText(row.entry.title) end
+            for _, bundle in ipairs(row.entry.bundles or {}) do GameTooltip:AddLine(bundle, 1, 1, 1, true) end
+            GameTooltip:Show()
+        end)
+        icon:SetScript("OnLeave", GameTooltip_Hide)
+        row.icon = icon
+        row.title = label(row, "GameFontNormal", 52, -9, CONTENT - 224)
+        row.detail = label(row, "GameFontHighlightSmall", 52, -27, CONTENT - 224)
+        row.gain = label(row, "GameFontNormalSmall", CONTENT - 165, -9, 152)
+        row.gain:SetJustifyH("RIGHT")
+        row.price = label(row, "GameFontHighlightSmall", CONTENT - 165, -27, 152)
+        row.price:SetJustifyH("RIGHT")
+        return row
+    end
+
+    local function renderRoute(row, entry, offset)
+        row.entry = entry
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -offset)
+        row.icon.texture:SetTexture(ns.ItemIcon and ns.ItemIcon(entry.id) or 134400)
+        row.marker:SetColorTexture(.36, .72, .49, 1)
+        row.marker:SetShown(entry.ready == true)
+        row.icon.texture:SetDesaturated(entry.low == true)
+        row.title:SetText(entry.title)
+        row.title:SetTextColor(unpack(entry.low and Theme.muted or Theme.text))
+        row.detail:ClearAllPoints()
+        row.detail:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -4)
+        row.detail:SetText(entry.detail)
+        row.detail:SetTextColor(unpack(entry.ready and { .46, .87, .60 } or Theme.muted))
+        row.gain:SetText(entry.gain)
+        row.gain:SetTextColor(unpack(entry.low and Theme.muted or Theme.accent))
+        row.price:ClearAllPoints()
+        row.price:SetPoint("TOPLEFT", row.gain, "BOTTOMLEFT", 0, -4)
+        row.price:SetText(entry.price)
+        local height = math.max(49, 23 + math.max(row.title:GetStringHeight() + row.detail:GetStringHeight(),
+            row.gain:GetStringHeight() + row.price:GetStringHeight()))
+        row:SetHeight(height)
+        row:Show()
+        return height + 5
+    end
+
+    function Panel.IsShown()
+        return frame and frame:IsShown() or false
+    end
+
+    function Panel.Refresh()
+        if not Panel.IsShown() then return end
+        local guide = Panel.Data(selected, target)
+        if not guide then return end
+        frame.header:SetText(L.currencyTab)
+        frame.buttons.favor:SetText(L.favorLabel)
+        frame.buttons.darkmoon:SetText(L.currencyDarkmoon)
+        for key, button in pairs(frame.buttons) do
+            button.normalStyle()
+            if key == selected then
+                button:SetBackdropColor(.24, .18, .105, 1)
+                button:SetBackdropBorderColor(.75, .51, .27, 1)
+            end
+        end
+        local have = guide.have == nil and L.currencyUnknown or tostring(guide.have)
+        local wallet = L.currencyWallet:format(have)
+        if guide.need then wallet = wallet .. "   ·   " .. L.currencyTarget:format(guide.need) end
+        if guide.need and guide.have then
+            wallet = wallet .. "   ·   " .. (guide.have >= guide.need and L.favorEnough
+                or L.currencyShort:format(guide.need - guide.have))
+        end
+        frame.wallet:SetText(wallet)
+        frame.map:SetText(L.currencyTurnInMap)
+        frame.map:SetShown(selected == "favor" and guide.place ~= nil)
+        local steps = {}
+        if guide.place then steps[#steps + 1] = "|cffffcc80" .. guide.place .. "|r" end
+        for index, step in ipairs(guide.guide) do
+            steps[#steps + 1] = ("|cfff5dbad%d. %s|r  %s"):format(index, step[1], step[2])
+        end
+        if guide.bonus then steps[#steps + 1] = "|cffb0cfe3" .. guide.bonus .. "|r" end
+        if guide.ready then steps[#steps + 1] = "|cff7ddc8a" .. guide.ready .. "|r" end
+        for _, reward in ipairs(guide.rewards or {}) do steps[#steps + 1] = reward end
+        frame.steps:SetText(table.concat(steps, "\n"))
+        local summaryHeight = frame.steps:GetStringHeight() + 22
+        frame.summary:SetHeight(summaryHeight)
+        local y = summaryHeight + 15
+        frame.heading:ClearAllPoints()
+        frame.heading:SetPoint("TOPLEFT", 1, -y)
+        frame.heading:SetText(guide.heading)
+        frame.columns:SetText(L.currencyGainCost)
+        frame.note:SetText(guide.note)
+        y = y + frame.heading:GetStringHeight() + 4 + frame.note:GetStringHeight() + 11
+        for index, entry in ipairs(guide.rows) do
+            local row = frame.rows[index]
+            if not row then row = makeRoute(frame.child); frame.rows[index] = row end
+            y = y + renderRoute(row, entry, y)
+        end
+        for index = #guide.rows + 1, #frame.rows do frame.rows[index]:Hide() end
+        frame.child:SetHeight(math.max(1, y))
+    end
+
+    local pending
+    local function refreshSoon()
+        if pending or not Panel.IsShown() then return end
+        if not (C_Timer and C_Timer.After) then Panel.Refresh(); return end
+        pending = true
+        C_Timer.After(.15, function() pending = nil; Panel.Refresh() end)
+    end
+
+    local function build()
+        local f = deck(UIParent, { .064, .086, .11, 1 }, "EzWoWProfessionCurrency")
+        if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = f:GetName() end
+        frame = f
+        f:SetSize(WIDTH, HEIGHT)
+        f:SetFrameStrata("DIALOG")
+        f:SetClampedToScreen(true)
+        f:EnableMouse(true)
+        f:Hide()
+        local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", -4, -4)
+        close:SetScript("OnClick", function() Panel.Hide() end)
+        f.header = label(f, "GameFontNormalLarge", LEFT, -13, WIDTH - 62)
+        local balance = deck(f, {.10, .14, .17, 1})
+        balance:SetPoint("TOPLEFT", LEFT, -75)
+        balance:SetSize(CONTENT, 39)
+        f.wallet = label(balance, "GameFontNormalLarge", 12, -10, CONTENT - 138)
+        f.wallet:SetTextColor(.97, .90, .76)
+        f.map = RecipeBrowserWindow.createRecipeFlatButton(balance, 108, 25, false, RecipeBrowserWindow.findFavorIntake)
+        f.map:SetPoint("RIGHT", -8, 0)
+        f.buttons = {}
+        for index, key in ipairs({"favor", "darkmoon"}) do
+            local button = RecipeBrowserWindow.createRecipeFlatButton(f, 151, 29, false, function()
+                selected = key
+                f.scroll:SetVerticalScroll(0)
+                Panel.Refresh()
+            end)
+            button:SetPoint("TOPLEFT", LEFT + (index - 1) * 159, -39)
+            f.buttons[key] = button
+        end
+
+        local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", LEFT, -124)
+        scroll:SetPoint("BOTTOMRIGHT", -30, 14)
+        local child = CreateFrame("Frame", nil, scroll)
+        child:SetSize(CONTENT, 1)
+        scroll:SetScrollChild(child)
+        f.scroll, f.child, f.rows = scroll, child, {}
+        f.summary = deck(child, {.09, .115, .145, 1})
+        f.summary:SetPoint("TOPLEFT", 0, 0)
+        f.summary:SetSize(CONTENT, 1)
+        f.steps = label(f.summary, "GameFontHighlight", 11, -11, CONTENT - 22)
+        f.steps:SetSpacing(5)
+        f.heading = label(child, "GameFontNormal", 1, -60, CONTENT - 172)
+        f.columns = label(child, "GameFontHighlightSmall", CONTENT - 165, -60, 152)
+        f.columns:ClearAllPoints()
+        f.columns:SetPoint("TOPRIGHT", f.heading, "TOPLEFT", CONTENT - 14, -1)
+        f.columns:SetJustifyH("RIGHT")
+        f.columns:SetTextColor(unpack(Theme.muted))
+        f.note = label(child, "GameFontHighlightSmall", 1, -84, CONTENT - 4)
+        f.note:ClearAllPoints()
+        f.note:SetPoint("TOPLEFT", f.heading, "BOTTOMLEFT", 0, -4)
+        f.note:SetTextColor(unpack(Theme.muted))
+
+        if ns.Favor and ns.Favor.OnChanged then ns.Favor.OnChanged(refreshSoon) end
+        local prices = ns.Leveling and ns.Leveling.Prices
+        if prices and prices.OnChanged then prices.OnChanged(refreshSoon) end
+        for _, event in ipairs({"BAG_UPDATE_DELAYED", "CURRENCY_DISPLAY_UPDATE", "UPDATE_FACTION", "PLAYER_LEVEL_UP",
+            "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "ITEM_DATA_LOAD_RESULT", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"}) do
+            pcall(f.RegisterEvent, f, event)
+        end
+        f:SetScript("OnEvent", refreshSoon)
+        f:SetScript("OnHide", function() if ns.UpdateTabChecks then ns.UpdateTabChecks() end end)
+    end
+
+    function Panel.Show(kind, need)
+        if not frame then build() end
+        selected = kind == "darkmoon" and "darkmoon" or "favor"
+        target = selected == "favor" and number(need) or nil
+        local host = RecipeBrowserWindow.resolveHostFrame and RecipeBrowserWindow.resolveHostFrame()
+        local browser = ns.GetBrowserMainFrame and ns.GetBrowserMainFrame()
+        local anchor = browser and browser:IsShown() and browser or (host and host:IsShown() and host) or UIParent
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", anchor, "CENTER")
+        local width, height = anchor:GetSize()
+        frame:SetScale(width > 16 and height > 16 and math.min(1, (width - 16) / WIDTH, (height - 16) / HEIGHT) or 1)
+        frame.scroll:SetVerticalScroll(0)
+        frame:Show()
+        if frame.Raise then frame:Raise() end
+        Panel.Refresh()
+        if ns.UpdateTabChecks then ns.UpdateTabChecks() end
+    end
+
+    function Panel.Hide()
+        if frame then frame:Hide() end
+    end
+
+    function Panel.Toggle()
+        if Panel.IsShown() then Panel.Hide() else Panel.Show(selected, nil) end
+    end
+end
+
 
 function refreshDetail()
     local dataEntry = panelFrameEntry.detail
@@ -1015,6 +1462,12 @@ function refreshDetail()
     dataEntry.skill:SetText(L.skill .. "  " .. resolveSkillText(r))
 
     local where = resolveRecipeSrc(r)
+    local recipeItem = r[ns.R_BOOK or 20]
+    if recipeItem then
+        local book = resolveItemName(recipeItem) or ("#" .. recipeItem)
+        local text = (where == "" and L.recipeBookUnknown or L.recipeBook):format(book)
+        where = (where ~= "" and (where .. "\n") or "") .. text
+    end
     -- the reputation the recipe needs, and the character's standing now
     local okRep, repLine = pcall(RecipeBrowserWindow.repText, r)
     if okRep and repLine then where = (where ~= "" and (where .. "\n") or "") .. repLine end
@@ -1281,6 +1734,11 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     local windowFrame, templated = RecipeBrowserWindow.buildBackdropFrame(UIParent, "EzWoWProfessionRecipesFrame")
     panelFrameEntry = windowFrame
     windowFrame:SetSize(860, 600)
+    local currencyTab = RecipeBrowserWindow.createRecipeFlatButton(windowFrame, 86, 24, false, ns.CurrencyPanel.Toggle)
+    currencyTab:SetPoint("TOPRIGHT", -17, -34)
+    currencyTab:SetText(L.currencyTab)
+    windowFrame.currencyTab = currencyTab
+    windowFrame:HookScript("OnHide", ns.CurrencyPanel.Hide)
     windowFrame:SetFrameStrata("HIGH")
     windowFrame:SetToplevel(true)
     windowFrame:EnableMouse(true)
@@ -1378,6 +1836,20 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     fbtn:SetPoint("LEFT", search, "RIGHT", 6, 0)
     windowFrame.filterButton = fbtn
 
+    local expandAll = RecipeBrowserWindow.createRecipeFlatButton(windowFrame, 104, 22, false, function()
+        RecipeBrowserWindow.setAllRecipeGroupsCollapsed(false)
+    end)
+    expandAll:SetPoint("LEFT", fbtn, "RIGHT", 6, 0)
+    expandAll:SetText(L.expandAll)
+    windowFrame.expandAll = expandAll
+
+    local collapseAll = RecipeBrowserWindow.createRecipeFlatButton(windowFrame, 108, 22, false, function()
+        RecipeBrowserWindow.setAllRecipeGroupsCollapsed(true)
+    end)
+    collapseAll:SetPoint("LEFT", expandAll, "RIGHT", 6, 0)
+    collapseAll:SetText(L.collapseAll)
+    windowFrame.collapseAll = collapseAll
+
     local menu = CreateFrame("Frame", nil, windowFrame, "BackdropTemplate")
     ns.UIKit:ApplyBackdrop(menu)
     menu:SetBackdropColor(0.071, 0.094, 0.122, 0.96)
@@ -1464,6 +1936,11 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
         rowWidget.toggle:SetSize(14, 14)
         rowWidget.toggle:SetPoint("LEFT", 4, 0)
         rowWidget.toggle:Hide()
+        rowWidget.professionIcon = rowWidget:CreateTexture(nil, "ARTWORK")
+        rowWidget.professionIcon:SetSize(14, 14)
+        rowWidget.professionIcon:SetPoint("LEFT", 21, 0)
+        rowWidget.professionIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        rowWidget.professionIcon:Hide()
         rowWidget.hl = rowWidget:CreateTexture(nil, "BACKGROUND")
         rowWidget.hl:SetAllPoints()
         rowWidget.hl:SetColorTexture(0.922, 0.659, 0.416, 0.24)
@@ -1501,10 +1978,8 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
             local recordEntry = self.entry
             if not recordEntry then return end
             if recordEntry.header then
-                if recordEntry.icon then return end 
-                ns.DB.collapsed[currentProf] = ns.DB.collapsed[currentProf] or {}
-                local themeColor = ns.DB.collapsed[currentProf]
-                themeColor[recordEntry.cat] = not themeColor[recordEntry.cat] or nil
+                local collapsed = RecipeBrowserWindow.getCollapsedRecipeGroups()
+                collapsed[recordEntry.cat] = not collapsed[recordEntry.cat] or nil
                 RecipeBrowserWindow.refreshActiveView()
             else
                 if button == "RightButton" then
@@ -1627,9 +2102,10 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     starBtn:SetScript("OnLeave", GameTooltip_Hide)
     dataEntry.star = starBtn
 
-    -- a recipe paid with Merchant's Favor: the crates at auction prices (hover), the trade representative (click)
-    local favorBtn = RecipeBrowserWindow.createRecipeFlatButton(dataEntry, 102, 22, false, function()
-        RecipeBrowserWindow.findFavorIntake()
+    -- Preserve the recipe price when opening the currency guide.
+    local favorBtn = RecipeBrowserWindow.createRecipeFlatButton(dataEntry, 102, 22, false, function(self)
+        if GameTooltip_Hide then GameTooltip_Hide() end
+        ns.CurrencyPanel.Show("favor", self.need)
     end)
     favorBtn:SetPoint("TOPRIGHT", dataEntry, "TOPRIGHT", -14, -71)
     favorBtn:SetText(L.favorRoute)
@@ -1806,6 +2282,7 @@ end
 function ns.OpenProfession(skillLine, isLearned, skill)
     if not panelFrameEntry then RecipeBrowserWindow.buildProfessionBrowserWindow() end
     if not ns.Data[skillLine] then return end
+    ns.CurrencyPanel.Hide()
     isLearned = isLearned and true or false
     if isLearned then RecipeBrowserWindow.syncLearned(); skillEntry = skill or 0 end
     if currentProf ~= skillLine or learnedMode ~= isLearned then
@@ -1900,6 +2377,8 @@ function RecipeBrowserWindow.buildTab(findSequenceMatchIndex, hostFrame)
     tabWidget:EnableMouse(true)
     tabWidget.displayMode = nil
     local function onClick(self)
+        if self.skillLine == -3 then ns.CurrencyPanel.Toggle(); return end
+        ns.CurrencyPanel.Hide()
         if self.skillLine == -1 then
             ns.ToggleSettings()
         elseif self.skillLine == -2 then
@@ -1930,6 +2409,8 @@ function RecipeBrowserWindow.buildTab(findSequenceMatchIndex, hostFrame)
             tipText = L.settingsTip
         elseif self.skillLine == -2 then
             tipText = ns.LevelingText and ns.LevelingText("tabTip")
+        elseif self.skillLine == -3 then
+            tipText = L.currencyTabTip
         elseif self.skillLine == 0 then
             tipText = L.currentTip
         else
@@ -2030,10 +2511,12 @@ function RecipeBrowserWindow.bindTabFlip(tabWidget)
 end
 
 function ns.UpdateTabChecks()
-    local shown = panelFrameEntry and panelFrameEntry:IsShown() and panelFrameEntry.attached
+    local currencyShown = ns.CurrencyPanel.IsShown()
+    local shown = not currencyShown and panelFrameEntry and panelFrameEntry:IsShown() and panelFrameEntry.attached
     for _, tabWidget in ipairs(buildJournalTabButtons) do
         local onVal
         if tabWidget.skillLine == -1 then onVal = ns.settingsFrame and ns.settingsFrame:IsShown()
+        elseif tabWidget.skillLine == -3 then onVal = currencyShown
         elseif tabWidget.skillLine == -2 then onVal = ns.LevelingPanel and ns.LevelingPanel.IsShown()
         elseif tabWidget.skillLine == 0 then onVal = shown and learnedMode else onVal = shown and not learnedMode and currentProf == tabWidget.skillLine end
         if tabWidget.SetChecked then tabWidget:SetChecked(onVal and true or false) end
@@ -2043,7 +2526,10 @@ end
 function RecipeBrowserWindow.bindNativeTab(resolvedValue)
     if nativeHooked[resolvedValue] then return end
     nativeHooked[resolvedValue] = true
-    local function hide() if panelFrameEntry and panelFrameEntry.attached then panelFrameEntry:Hide() end end
+    local function hide()
+        ns.CurrencyPanel.Hide()
+        if panelFrameEntry and panelFrameEntry.attached then panelFrameEntry:Hide() end
+    end
     pcall(resolvedValue.HookScript, resolvedValue, "OnMouseDown", hide)
     pcall(resolvedValue.HookScript, resolvedValue, "OnMouseUp", hide)
     pcall(resolvedValue.HookScript, resolvedValue, "OnClick", hide)
@@ -2093,7 +2579,11 @@ function RecipeBrowserWindow.positionProfessionSideTabs()
     local learned = scanLearnedProfessionIDs()
     
     -- the recipes of the open profession, then leveling it (UI/LevelingPanel.lua)
-    local wanted = { { id = 0, icon = "Interface\\Icons\\INV_Scroll_03" }, { id = -2, icon = "Interface\\Icons\\Spell_ChargePositive" } }
+    local wanted = {
+        { id = 0, icon = "Interface\\Icons\\INV_Scroll_03" },
+        { id = -2, icon = "Interface\\Icons\\Spell_ChargePositive" },
+        { id = -3, icon = "Interface\\Icons\\INV_Misc_Coin_01" },
+    }
     for _, anchorTarget in ipairs(PROFESSIONS) do
         if not learned[anchorTarget.id] and ns.Data[anchorTarget.id] then wanted[#wanted + 1] = anchorTarget end
     end
@@ -2119,9 +2609,8 @@ function RecipeBrowserWindow.positionProfessionSideTabs()
     -- not fit the window's height (a second column covered the game's own side tabs)
     local leftScale = 1
     if ns.DB.tabPos == "left" then
-        local room = (hostFrame:GetHeight() or 600) - 80
-        local need = #wanted * step
-        if need > room and need > 0 then leftScale = math.max(0.55, room / need) end
+        local room = math.max(1, (hostFrame:GetHeight() or 600) - 80)
+        leftScale = math.min(1, room / (#wanted * step))
     end
 
     for index, anchorTarget in ipairs(wanted) do
@@ -2140,11 +2629,8 @@ function RecipeBrowserWindow.positionProfessionSideTabs()
         local w = (anchor and anchor:GetWidth()) or tabWidget:GetWidth() or 40
         if ns.DB.tabPos == "left" then
             local s = leftScale
-            local perLeft = math.max(1, math.floor(((hostFrame:GetHeight() or 600) - 80) / (step * s)))
-            local columnIndex = math.floor((index - 1) / perLeft)
-            local rowWidget = (index - 1) % perLeft
             -- offsets are in the tab's own (scaled) units
-            tabWidget:SetPoint("TOPRIGHT", hostFrame, "TOPLEFT", (2 - columnIndex * (w * s + 2)) / s, (-70 - rowWidget * step * s) / s)
+            tabWidget:SetPoint("TOPRIGHT", hostFrame, "TOPLEFT", 2 / s, -70 / s - (index - 1) * step)
         elseif ns.DB.tabPos == "bottom" then
 
             tabWidget:SetPoint("TOPLEFT", hostFrame, "BOTTOMLEFT", 70 + (index - 1) * (w + 4), 2)
@@ -2180,6 +2666,7 @@ function RecipeBrowserWindow.onProfessionsFrameReady()
                 C_Timer.After(0.3, RecipeBrowserWindow.positionProfessionSideTabs)
             end)
             hostFrame:HookScript("OnHide", function()
+                ns.CurrencyPanel.Hide()
                 if panelFrameEntry and panelFrameEntry.attached then panelFrameEntry:Hide() end
                 if ns.LevelingPanel and ns.LevelingPanel.OnHostHidden then ns.LevelingPanel.OnHostHidden() end
                 -- another profession window may still be open: move the tabs there
@@ -2234,6 +2721,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         C_Timer.After(0.1, RecipeBrowserWindow.positionProfessionSideTabs)
         if ns.LevelingPanel and ns.LevelingPanel.OnHostShown then ns.LevelingPanel.OnHostShown() end
     elseif event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+        ns.CurrencyPanel.Hide()
         if panelFrameEntry and panelFrameEntry.attached then panelFrameEntry:Hide() end
         -- another profession in the same window: the leveling window follows it
         if ns.LevelingPanel and ns.LevelingPanel.OnHostShown then ns.LevelingPanel.OnHostShown() end
@@ -2350,6 +2838,9 @@ function ns.RefreshTexts()
     if panelFrameEntry then
         if panelFrameEntry.search.Instructions then panelFrameEntry.search.Instructions:SetText(L.search) end
         for _, checkWidget in ipairs(panelFrameEntry.checks or {}) do checkWidget.label:SetText(L[checkWidget.labelKey]) end
+        if panelFrameEntry.currencyTab then panelFrameEntry.currencyTab:SetText(L.currencyTab) end
+        panelFrameEntry.expandAll:SetText(L.expandAll)
+        panelFrameEntry.collapseAll:SetText(L.collapseAll)
         if panelFrameEntry.reagentLabel then panelFrameEntry.reagentLabel:SetText(L.reagents) end
         if panelFrameEntry.detail and panelFrameEntry.detail.mapBtn then panelFrameEntry.detail.mapBtn:SetText(L.findOnMap) end
         panelFrameEntry.empty:SetText(L.noRecipes)

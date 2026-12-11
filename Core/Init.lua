@@ -59,6 +59,7 @@ ns.R_SRC_KO  = 16
 ns.R_SRC_EN  = 17
 ns.R_TOOLS   = 18   -- tools the recipe needs (keys of ns.Tools; nil: none)
 ns.R_REP     = 19   -- reputation the recipe item needs {faction (ns.Factions), standing 3-7}; nil: none
+ns.R_BOOK    = 20   -- item that teaches this recipe; nil: no verified item link
 
 -- Bitwise recipe flags
 ns.F_NEW      = 1

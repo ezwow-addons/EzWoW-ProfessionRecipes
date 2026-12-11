@@ -183,10 +183,10 @@ D[171] = { slug="alchemy", cats={{2450,"비약","Elixirs"},{2449,"물약","Potio
 {17638,13513,2451,300,315,323,330,32,1,"inv_potion_48","마력 저항의 영약","Flask of Chromatic Resistance",{{13467,30},{13465,10},{13468,1},{8925,1}},"","","조제법 · Pix Xizzix (가시덤불 골짜기 28.4, 75.8) 판매 · 빛바랜 언더마인화 50","Recipe · sold by Pix Xizzix (Stranglethorn Vale 28.4, 75.8) · Tarnished Undermine Real 50"},
 {22430,17967,2448,315,315,323,330,2,1,"inv_misc_monsterscales_07","정제된 오닉시아 비늘","Refined Scale of Onyxia",{{15410,1}},"","","","",{12}},
 {24266,19931,2453,315,315,323,330,2,3,"inv_poison_mindnumbing","광기의 구루바시 모조","Gurubashi Mojo Madness",{{12938,1},{19943,1},{12804,6},{13468,1}},"","","",""},
-{1293559,274273,2451,300,320,325,330,1,1,"inv_potionc_5","자연의 정확성 영약","Flask of Natural Accuracy",{{248822,1},{248821,12},{13464,9},{18256,1}},"","","",""},
-{1293560,274274,2451,300,320,325,330,1,1,"inv_potionc_1","자연의 공격성 영약","Flask of Natural Aggression",{{248822,1},{248821,18},{13465,6},{18256,1}},"","","",""},
-{1293561,274275,2451,300,320,325,330,1,1,"inv_potionc_3","자연의 정밀함 영약","Flask of Natural Precision",{{248822,1},{248823,12},{13463,9},{18256,1}},"","","",""},
-{1293562,274276,2451,300,320,325,330,1,1,"inv_potionc_4","자연의 신속함 영약","Flask of Natural Swiftness",{{248822,1},{248823,18},{13467,6},{18256,1}},"","","",""},
+{1293559,274273,2451,300,320,325,330,1,1,"inv_potionc_5","자연의 정확성 영약","Flask of Natural Accuracy",{{248822,1},{248821,12},{13464,9},{18256,1}},"","","","",{},{},274277},
+{1293560,274274,2451,300,320,325,330,1,1,"inv_potionc_1","자연의 공격성 영약","Flask of Natural Aggression",{{248822,1},{248821,18},{13465,6},{18256,1}},"","","","",{},{},274278},
+{1293561,274275,2451,300,320,325,330,1,1,"inv_potionc_3","자연의 정밀함 영약","Flask of Natural Precision",{{248822,1},{248823,12},{13463,9},{18256,1}},"","","","",{},{},274279},
+{1293562,274276,2451,300,320,325,330,1,1,"inv_potionc_4","자연의 신속함 영약","Flask of Natural Swiftness",{{248822,1},{248823,18},{13467,6},{18256,1}},"","","","",{},{},274280},
 }}
 D[164] = { slug="blacksmithing", cats={{2463,"사슬 가슴보호대","Mail Chestguards"},{2476,"판금 장화","Plate Boots"},{2473,"판금 건틀릿","Plate Gauntlets"},{2465,"사슬 건틀릿","Mail Gauntlets"},{2467,"사슬 다리보호대","Mail Legguards"},{2475,"판금 다리보호대","Plate Legguards"},{2468,"사슬 장화","Mail Boots"},{2470,"판금 견갑","Plate Pauldrons"},{2471,"판금 가슴보호대","Plate Chestguards"},{2461,"사슬 보호모","Mail Helmets"},{2466,"사슬 허리띠","Mail Belts"},{2469,"판금 보호모","Plate Helmets"},{2484,"한손 둔기류","One-Handed Maces"},{2474,"판금 허리띠","Plate Belts"},{2485,"한손 도검류","One-Handed Swords"},{2462,"사슬 견갑","Mail Pauldrons"},{2477,"양손 도끼류","Two-Handed Axes"},{2482,"단검류","Daggers"},{2460,"무기 돌","Weapon Stones"},{2478,"양손 둔기류","Two-Handed Maces"},{2481,"한손 도끼류","One-Handed Axes"},{2472,"판금 손목보호구","Plate Bracers"},{2464,"사슬 손목보호구","Mail Bracers"},{2480,"양손 도검류","Two-Handed Swords"},{2487,"기타","Miscellaneous"},{2459,"재료","Reagents"},{2479,"장창류","Polearms"},{2483,"장착 무기류","Fist Weapons"},{2488,"비활성 마법막대","Inert Enchanting Rods"},{2489,"캠핑","Camping"},{2770,"투척 무기","Thrown"},{2486,"방패","Shields"}}, recipes={
 {1245287,6217,2488,1,10,13,15,3,1,"inv_misc_flute_01","구리마법막대","Copper Rod",{{2840,1}},"","","기본 제조법","Known from the start",{162}},
@@ -1974,7 +1974,7 @@ D[197] = { slug="tailoring", cats={{2583,"로브 및 조끼","Robes and Vests"},
 {18453,14112,2582,265,280,295,310,0,1,"inv_shoulder_23","지옥매듭 어깨보호구","Felcloth Shoulders",{{14048,7},{14256,6},{12662,4},{8170,4},{14341,2}},"","","도안 · 월드 드랍","Pattern · world drop"},
 {22813,18258,2600,285,285,290,295,2,1,"inv_chest_chain_14","고르독 오우거 위장복","Gordok Ogre Suit",{{14048,2},{8170,4},{18240,1},{14341,1}},"","","",""},
 {18447,14138,2583,270,285,300,315,0,1,"inv_chest_cloth_08","달빛매듭 조끼","Mooncloth Vest",{{14048,6},{14342,4},{14341,1}},"","","도안 · 검은날개 둥지 · 그늘숲 · 동부 내륙지 … 드랍","Pattern · drops in Blackwing Lair · Duskwood · The Hinterlands …"},
-{19435,15802,2588,285,285,300,315,2,1,"inv_boots_05","달빛매듭 장화","Mooncloth Boots",{{14048,6},{14342,4},{7971,2},{14341,1}},"","","",""},
+{19435,15802,2588,285,285,300,315,2,1,"inv_boots_05","달빛매듭 장화","Mooncloth Boots",{{14048,6},{14342,4},{7971,2},{14341,1}},"","","퀘스트 · Sacred Cloth 완료로 습득. 완료 후 조리법이 없다면 재봉술 240 초과일 때 메일로쉬(악령의 숲 65.7, 2.8)에게 다시 배울 수 있습니다.","Quest · learned upon completing Sacred Cloth. If missing after completion, speak with Meilosh (Felwood 65.7, 2.8) with Tailoring above 240 to relearn it."},
 {1297120,275604,2585,285,290,293,295,17,1,"inv_gauntlets_18","맹독분출 장갑","Venomspew Gloves",{{14048,4},{14343,1},{7082,3},{14341,6}},"","","도안 · 미쉬타 (실리더스 49.9, 36.3) 판매","Pattern · sold by Mishta (Silithus 49.9, 36.3)",{},{609,4}},
 {1297123,275607,2585,285,290,293,295,17,1,"inv_gauntlets_17","무리지기의 장갑","Swarmtender's Gloves",{{14048,4},{14343,1},{7080,3},{14341,6}},"","","도안 · 미쉬타 (실리더스 49.9, 36.3) 판매","Pattern · sold by Mishta (Silithus 49.9, 36.3)",{},{609,4}},
 {18448,14139,2582,275,290,305,320,0,1,"inv_shoulder_02","달빛매듭 어깨보호구","Mooncloth Shoulders",{{14048,5},{14342,5},{14341,1}},"","","도안 · 검은날개 둥지 · 그늘숲 · 동부 내륙지 … 드랍","Pattern · drops in Blackwing Lair · Duskwood · The Hinterlands …"},
@@ -2239,6 +2239,10 @@ D[356] = { slug="fishing", cats={{2715,"캠핑","Camping"}}, recipes={
 {1262998,279966,2715,300,300,300,300,1,1,"inv_fishingchair","낚시 오두막","Fishing Hut",{{4470,5},{14048,2},{273295,1}},"","","",""},
 }}
 local N = ns.ItemNames
+N[274277]={"조제법: 자연의 정확성 영약","Recipe: Flask of Natural Accuracy"}
+N[274278]={"조제법: 자연의 공격성 영약","Recipe: Flask of Natural Aggression"}
+N[274279]={"조제법: 자연의 정밀함 영약","Recipe: Flask of Natural Precision"}
+N[274280]={"조제법: 자연의 신속함 영약","Recipe: Flask of Natural Swiftness"}
 N[2447]={"평온초","Peacebloom"}
 N[3371]={"유리 약병","Empty Vial"}
 N[765]={"은엽수잎","Silverleaf"}

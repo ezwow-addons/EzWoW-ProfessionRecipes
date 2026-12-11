@@ -6,10 +6,8 @@
 -- handed in.) A waylaid crate (Data/FavorCrates.lua, sold at the auction house) filled with one of its bundles
 -- becomes a sealed crate; the faction's trade representative takes it for Merchant's Favor, which pays for the
 -- favor recipes of the recipe vendors.
--- * A crate costs its auction price + its cheapest bundle at the planner's price (Leveling.Prices.Unit: the
---   lower of auction and vendor).
--- * How much favor a sealed crate gives is not in the client data: the crate data has it for the apprentice to
---   expert crates (2026-12-04 user, with the money the apprentice ones give back), and the game tells it in the
+-- * A crate costs its auction price plus the cheapest complete material bundle at auction prices.
+-- * The crate data has the basic favor rewards for apprentice through artisan crates. The game tells it in the
 --   turn-in window (the quest's reward) or by the favor gained right after a turn-in; what the game told is
 --   kept for the account (ns.DB.favorRewards, by sealed crate) and wins over the data.
 -- * Routes are sorted by the cost of one favor; crates whose favor is not known yet come after, cheapest first;
@@ -92,14 +90,13 @@ function Favor.Learn(sealed, amount)
     return true
 end
 
--- the cheapest bundle of a crate at the planner's price: cost, item, count (nil: no bundle has a price)
+-- the cheapest bundle at auction: cost, item, count (nil: no bundle has an auction price)
 function Favor.Fill(crate)
     local P = prices()
-    if not (P and P.Unit) then return nil end
+    if not (P and P.Auction) then return nil end
     local best, item, count
     for _, b in ipairs(type(crate[7]) == "table" and crate[7] or {}) do
-        local unit = P.Unit(b[1])
-        unit = tonumber(unit)
+        local unit = tonumber((P.Auction(b[1])))
         if unit and unit > 0 then
             local cost = unit * b[2]
             if not best or cost < best then best, item, count = cost, b[1], b[2] end
