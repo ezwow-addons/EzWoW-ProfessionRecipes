@@ -1,9 +1,9 @@
-# v2.0.43
+# v2.0.47
 
 ### 한국어
-
-- 아이템과 제작법 툴팁의 제작비를 완제품 한 개당 가격으로 간결하게 표시합니다.
+- 완제품 한 개당 제작비를 표시하고 다크문 카드와 교환 보상, 경매 매물에 따른 구매 비용을 확인할 수 있도록 했습니다.
+- 마법부여 대상의 이름을 불러오는 동안 발생할 수 있는 오류를 수정했습니다.
 
 ### English
-
-- Item and recipe tooltips show a concise per-item crafting cost.
+- View crafting costs per finished item, Darkmoon deck information, redemption rewards and purchase costs based on auction listings.
+- Fixed an error that could occur while an enchanting target’s name was loading.
