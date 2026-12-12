@@ -538,6 +538,7 @@ local function marketKey()
     end
     return key
 end
+Prices.MarketKey = marketKey
 
 local function addonLoaded(name)
     local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
@@ -551,24 +552,39 @@ function Prices.TooltipScans()
 end
 
 -- lowest auction unit price, its time and where it came from (newest source wins)
-function Prices.Auction(item)
-    local best, at, from
-    local function offer(u, t, src)
+function Prices.Auction(item, currentMarketOnly, market)
+    local best, at, from, stock
+    local marketID = market or marketKey()
+    local function offer(u, t, src, quantity)
         u, t = tonumber(u), tonumber(t) or 0
-        if u and u > 0 and (not best or t > at) then best, at, from = u, t, src end
+        if u and u > 0 and (not best or t > at) then best, at, from, stock = u, t, src, quantity end
     end
     local tdb = _G.EzWoW_TooltipDB
     if type(tdb) == "table" and type(tdb.auctionPrices) == "table" then
         local times = type(tdb.auctionTimes) == "table" and tdb.auctionTimes or {}
-        offer(tdb.auctionPrices[item] or tdb.auctionPrices[tostring(item)], times[item] or times[tostring(item)], "tooltip")
+        local unit = tdb.auctionPrices[item] or tdb.auctionPrices[tostring(item)]
+        local stamp = tonumber(times[item] or times[tostring(item)])
+        local scopes = tdb.EzWoWBagsPriceScopes
+        local scope = type(scopes) == "table" and scopes[item]
+        local fromOtherMarket = type(scope) == "table" and scope.market ~= marketID
+            and scope.unit == unit and scope.time == stamp
+        if not currentMarketOnly or not fromOtherMarket then
+            local snapshot = tonumber(tdb.auctionQuantityTime)
+            local quantities = tdb.auctionQuantities
+            -- The full scan stores quantities separately. A browse quote can
+            -- update the same price shortly afterward; use Bags' two-minute window.
+            local quantity = stamp and snapshot and math.abs(stamp - snapshot) <= 120 and type(quantities) == "table"
+                and tonumber(quantities[item] or quantities[tostring(item)]) or nil
+            offer(unit, stamp, "tooltip", quantity)
+        end
     end
     local bdb = _G.EzWoW_BagsDB
-    local market = type(bdb) == "table" and type(bdb.markets) == "table" and bdb.markets[marketKey()]
+    local market = type(bdb) == "table" and type(bdb.markets) == "table" and bdb.markets[marketID]
     local entry = type(market) == "table" and type(market.items) == "table" and market.items[item]
     if type(entry) == "table" then offer(entry.unit, entry.time, "bags") end
-    local own = ns.DB and type(ns.DB.ahPrices) == "table" and ns.DB.ahPrices[marketKey()]
+    local own = ns.DB and type(ns.DB.ahPrices) == "table" and ns.DB.ahPrices[marketID]
     if type(own) == "table" and type(own.items) == "table" then offer(own.items[item], own.t, "own") end
-    return best, at, from
+    return best, at, from, stock
 end
 
 function Prices.Vendor(item)
@@ -585,8 +601,8 @@ end
 -- the planner's price: the lower of auction and vendor. A reagent vendors sell only a few of at a time
 -- (they come back after hours) counts at its auction price while there is one (2026-11-26: craft costs
 -- came out far too low with Gromsblood at 10s from a herb seller and 30s at auction).
-function Prices.Unit(item)
-    local ah, vendor = Prices.Auction(item), Prices.Vendor(item)
+function Prices.Unit(item, currentMarketOnly, market)
+    local ah, vendor = Prices.Auction(item, currentMarketOnly, market), Prices.Vendor(item)
     if vendor and ah and ns.VendorLimited and ns.VendorLimited[item] then return ah, "ah" end
     if vendor and (not ah or vendor <= ah) then return vendor, "vendor" end
     if ah then return ah, "ah" end
@@ -787,9 +803,10 @@ end
 -- the cost of one made item by one recipe, and how many reagents have no price
 local function recipeCost(r, depth, seen)
     local total, missing = 0, 0
+    if not seen.market then seen.market = Prices.MarketKey and Prices.MarketKey() end
     for _, rg in ipairs(r[R_REAG]) do
         local id, n = tonumber(rg[1]), tonumber(rg[2]) or 1
-        local unit = id and Prices.Unit(id)
+        local unit = id and Prices.Unit(id, true, seen.market)
         if not unit and id and depth > 0 and not seen[id] then
             seen[id] = true
             local made, lacking = CraftCost.Unit(id, depth - 1, seen)
@@ -801,19 +818,23 @@ local function recipeCost(r, depth, seen)
     return total / max(1, tonumber(r[R_QTY]) or 1), missing
 end
 
--- craft cost of one item and how many reagents have no price (nil: no recipe makes it)
+function CraftCost.Recipes(item)
+    return productIndex and productIndex[item]
+end
+
+-- Craft cost per item, missing reagent count, and the recipe used to price it.
 function CraftCost.Unit(item, depth, seen)
-    local list = productIndex and productIndex[item]
+    local list = CraftCost.Recipes(item)
     if not list then return nil end
     seen = seen or { [item] = true }
-    local best, bestMissing
+    local best, bestMissing, bestRecipe
     for _, r in ipairs(list) do
         local cost, missing = recipeCost(r, depth or 1, seen)
         if bestMissing == nil or missing < bestMissing or (missing == bestMissing and cost < best) then
-            best, bestMissing = cost, missing
+            best, bestMissing, bestRecipe = cost, missing, r
         end
     end
-    return best, bestMissing
+    return best, bestMissing, bestRecipe
 end
 
 -- (2026-12-04 user: "경매장에서 사서 만들어 팔면 이득인거 제작목록에 표시") one craft of a recipe at auction prices:
@@ -866,9 +887,9 @@ local COIN_ICONS = {
     "|TInterface\\MoneyFrame\\UI-CopperIcon:12:12:0:0|t",
 }
 local COIN_COLORS = { "|cffFFD100", "|cffE6E6E6", "|cffEDA55F" }
-local function money(copper, plain)
+local function money(copper, plain, exact)
     copper = floor((tonumber(copper) or 0) + 0.5)
-    if copper >= 10000 then copper = floor(copper / 100 + 0.5) * 100 end   -- copper hidden above a gold
+    if not exact and copper >= 10000 then copper = floor(copper / 100 + 0.5) * 100 end
     local parts = {}
     local function add(n, k)
         local num = tostring(n)
@@ -886,27 +907,17 @@ local function money(copper, plain)
 end
 Leveling.Money = money
 
--- the tooltip line for an item (nil: no recipe makes it, or none of its reagents has a price)
-function CraftCost.Line(item)
-    local L = ns.L
-    if not (L and productIndex) then return nil end
-    local cost, missing = CraftCost.Unit(item, 1)
-    if not cost or cost <= 0 then return nil end
-    local text = "|cffA7B9C5" .. L.craftCost .. ":|r " .. money(cost)
+local function costLine(label, cost, missing)
+    if not label or not cost or cost <= 0 then return nil end
+    local text = "|cffA7B9C5" .. label .. "|r " .. money(cost)
     if missing > 0 then
-        return text .. " |cff8398A6" .. L.craftCostMissing:format(missing) .. "|r"
-    end
-    local ah = Prices.Auction(item)
-    if ah and ah > 0 then
-        text = text .. "  |cff8398A6·|r |cffA7B9C5" .. L.craftCostAuction .. "|r " .. money(ah)
-        local diff = floor(ah - cost + 0.5)
-        if diff >= 1 then
-            text = text .. " |cff7ddc8a(" .. L.craftCheaper:format(money(diff, true)) .. ")|r"
-        elseif diff <= -1 then
-            text = text .. " |cffEA837E(" .. L.craftDearer:format(money(-diff, true)) .. ")|r"
-        end
+        text = text .. " |cff8398A6" .. ns.L.craftCostMissing:format(missing) .. "|r"
     end
     return text
+end
+
+function CraftCost.Line(item)
+    return costLine(ns.L and ns.L.craftCostPerItem, CraftCost.Unit(item, 1))
 end
 
 -- (2026-12-05 user: "마법부여 제작 비용이 안나오네") the cost of one craft of a recipe (copper) and how many
@@ -927,12 +938,11 @@ function CraftCost.SpellLine(spell)
     local r = L and spellIndex and spellIndex[spell]
     if not r then return nil end
     local item = tonumber(r[R_ITEM])
-    if item and item > 0 then return CraftCost.Line(item) end
-    local cost, missing = CraftCost.OfRecipe(r)
-    if not cost then return nil end
-    local text = "|cffA7B9C5" .. L.craftCost .. ":|r " .. money(cost)
-    if missing > 0 then text = text .. " |cff8398A6" .. L.craftCostMissing:format(missing) .. "|r" end
-    return text
+    if item and item > 0 then
+        local unit, missing = recipeCost(r, 1, { [item] = true })
+        return costLine(L.craftCostPerItem, unit, missing)
+    end
+    return costLine(L.craftCost, CraftCost.OfRecipe(r))
 end
 
 -- EzWoW - Tooltip draws the line right under its auction price (2026-11-26, user: the craft cost under
@@ -948,6 +958,12 @@ local function drawnElsewhere(key)
 end
 
 -- the line for EzWoW - Tooltip (nil: setting off, or nothing to show)
+function ns.HasCraftCost(kind, id)
+    if not ns.DB or ns.DB.craftCostTooltip == false then return false end
+    if kind == "spell" then return spellIndex and spellIndex[id] ~= nil end
+    return productIndex and productIndex[id] ~= nil
+end
+
 function ns.CraftCostTooltipLine(tooltip, item)
     if not (ns.DB and ns.DB.craftCostTooltip ~= false) then return nil end
     if type(item) ~= "number" then return nil end
@@ -960,7 +976,7 @@ function CraftCost.AddLine(tooltip, item)
     if drawnElsewhere() then return end
     local line = CraftCost.Line(item)
     if not line then return end
-    tooltip:AddLine(line, 1, 1, 1)
+    tooltip:AddLine(line, 1, 1, 1, true)
     if ns.NoteTooltipLines then ns.NoteTooltipLines(tooltip) end
 end
 
@@ -986,7 +1002,7 @@ function CraftCost.OnSpellTooltip(tooltip, data)
     if id == nil or (issecretvalue and issecretvalue(id)) then return end
     local ok, line = pcall(CraftCost.SpellLine, tonumber(id))
     if not ok or not line then return end
-    tooltip:AddLine(line, 1, 1, 1)
+    tooltip:AddLine(line, 1, 1, 1, true)
     if ns.NoteTooltipLines then ns.NoteTooltipLines(tooltip) end
     if ns.FlushTooltipTag then pcall(ns.FlushTooltipTag, tooltip) end
 end

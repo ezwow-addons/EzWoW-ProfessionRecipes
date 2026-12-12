@@ -22,26 +22,31 @@
 ## X-License: GPL-3.0
 ## OptionalDeps: EzWoW-Data
 ## Author: ezwow-addons
-## Version: 2.0.37
+## Version: 2.0.46
 ## Category: EzWoW
 ## SavedVariables: EzWoW_ProfessionRecipesDB, EzWoW_SharedData, EzWoW_ShareStore_ProfessionRecipes
 ## IconTexture: Interface\AddOns\EzWoW-ProfessionRecipes\Icon
 ## X-Curse-Project-ID: 1729781
 
 Libs\EzWoWGamePad\GamePad.lua
+Libs\EzWoWSkin\Skin.lua
 Libs\EzWoWShare\Share.lua
 Libs\EzWoWWaypointArrow\WaypointArrow.lua
 Data\RecipeData.lua
 Data\VendorPrices.lua
 Data\FavorCrates.lua
+Data\CurrencyRewards.lua
 Core\Init.lua
 Core\UIKit.lua
 Core\Locales.lua
 Modules\RecipeIndex.lua
 Modules\QuickAction.lua
+Modules\DarkmoonPlan.lua
+Modules\DarkmoonMarketPlan.lua
 UI\RecipeBrowser.lua
 Modules\RecipeStatus.lua
 Modules\Leveling.lua
+Modules\DarkmoonAuctions.lua
 Modules\Favor.lua
 UI\LevelingPanel.lua
 UI\LanguageDropdown.lua

@@ -355,7 +355,9 @@ function RecipeBrowserWindow.costText(r)
     if not cost then return nil end
     local lv = ns.Leveling
     local money = (lv and lv.Money) or function(c) return RecipeBrowserWindow.shortMoney(c) end
-    local text = "|cffA7B9C5" .. L.craftCost .. ":|r " .. money(cost)
+    local quantity = math.max(1, r[R_QTY] or 1)
+    local text = quantity > 1 and L.craftCostPerBatch:format(quantity, money(cost))
+        or ("|cffA7B9C5" .. L.craftCost .. ":|r " .. money(cost))
     if (missing or 0) > 0 then text = text .. " |cff8398A6" .. L.craftCostMissing:format(missing) .. "|r" end
     return text
 end
@@ -371,7 +373,8 @@ function RecipeBrowserWindow.doesRecipeMatchFilter(r, query)
     if learnedMode and ns.DB.hideLearned and RecipeBrowserWindow.hasLearned(r) then return false end
     if learnedMode and ns.DB.canLearnOnly and (RecipeBrowserWindow.hasLearned(r) or r[R_ORANGE] > skillEntry) then return false end
     if ns.DB.onlyProfit and not RecipeBrowserWindow.isProfitable(r) then return false end
-    if ns.DB.onlyCurrency and not containsFlag(r, ns.F_COST or 32) then return false end
+    if ns.DB.onlyCurrency and not containsFlag(r, ns.F_COST or 32)
+        and not (ns.Favor and ns.Favor.RecipeCost(r, resolveRecipeSrc(r))) then return false end
     if ns.DB.onlyRep and not containsFlag(r, ns.F_REP or 16) then return false end
     if query and query ~= "" then
         local priorityQueue = query:lower():gsub("^%s+", ""):gsub("%s+$", "")
@@ -1016,15 +1019,26 @@ do
     local Panel = {}
     ns.CurrencyPanel = Panel
     local frame, selected, target = nil, "favor", nil
+    local page = { favor = "earn", darkmoon = "earn", undermine = "earn" }
+    local sectionKeys = { "earn", "plan", "rewards", "recipes", "decks", "vendors" }
+    local sectionLabels = {
+        earn = "currencyEarnTab", rewards = "currencyRewardsTab", recipes = "currencyRecipesTab",
+        decks = "currencyDecksTab", vendors = "currencyVendorsTab", plan = "currencyFairePlanTab",
+    }
+    local enabledSections = {
+        favor = { earn = true, rewards = true, recipes = true },
+        darkmoon = { earn = true, plan = true, rewards = true, decks = true, vendors = true },
+        undermine = { earn = true, rewards = true },
+    }
+    local catalog = ns.CurrencyRewards
+    local favorCatalog, faireCatalog = catalog.favor, catalog.darkmoon
+    local profession = favorCatalog.professions[1]
     local WIDTH, HEIGHT, LEFT = 696, 534, 15
     local CONTENT = WIDTH - LEFT - 31
     local ticket, faireFaction = 515, 909
     local faireIntroQuests = { Alliance = 7905, Horde = 7926 }
-    local faireGoals = {
-        { label = "currencyFaireBagGoal", cost = 50, level = 6 },
-        { label = "currencyFaireJewelryGoal", cost = 1200, level = 55 },
-    }
-    local faireTiers = { {1, 1, 500}, {10, 4, 1100}, {20, 8, 1700}, {30, 12, 2500}, {40, 20} }
+    local darkmoonPlan = ns.DarkmoonPlan
+    local faireTiers = darkmoonPlan.Tiers
     local faireVendors = {
         { "예브 네블기어", "Yebb Neblegear", {{5134,5,1}, {11407,5,2}, {4582,5,3}, {5117,5,4}, {11404,10,5}, {19933,10,5}} },
         { "케리 힉스", "Kerri Hicks", {{3240,10,1}, {3486,7,2}, {3835,3,3}, {7945,1,4}, {12644,8,5}} },
@@ -1047,10 +1061,49 @@ do
         return number(read(C_Item and C_Item.GetItemCount, id, false)) or 0
     end
 
+    local function itemName(id)
+        return ns.ItemName and ns.ItemName(id) or ("#" .. id)
+    end
+
+    local function playerLevel()
+        return number(read(UnitLevel, "player")) or 0
+    end
+
+    local function balanceText(have, cost, low)
+        if have == nil then return nil end
+        if have < cost then return L.currencyShort:format(cost - have) end
+        if not low then return L.currencyEnough end
+    end
+
+    local function skillText(id, rank)
+        return L.currencySkill:format(resolveProfName(PROF_BY_ID[id]), rank)
+    end
+
     local function price(id)
         local prices = ns.Leveling and ns.Leveling.Prices
-        local value = prices and number(read(prices.Unit, id))
-        if value and value > 0 then return value end
+        if not (prices and prices.Auction) then return end
+        local ok, value, stamp, _, stock = pcall(prices.Auction, id, true)
+        value = ok and number(value)
+        if value and value > 0 then return value, number(stamp), number(stock) end
+    end
+
+    local function faireReputation()
+        local reputation = read(C_Reputation and C_Reputation.GetFactionDataByID, faireFaction)
+        if type(reputation) ~= "table" then return end
+        local rank = number(reputation.reaction)
+        local standing = number(reputation.currentStanding)
+        local baseline = number(reputation.currentReactionThreshold)
+        local ceiling = number(reputation.nextReactionThreshold)
+        if not (rank and rank > 0 and standing and baseline) then return end
+        local progress = standing - baseline
+        local relative = rank > 4 and faireTiers[4][3] or (rank == 4 and progress or standing)
+        local name = RecipeBrowserWindow.standingName(rank - 1)
+        if ceiling and ceiling > baseline then name = ("%s %d/%d"):format(name, progress, ceiling - baseline) end
+        return relative, name
+    end
+
+    local function faireVendorName(vendor)
+        return ns.IS_KO and vendor[1] or vendor[2]
     end
 
     local function favorGuide(need)
@@ -1120,34 +1173,39 @@ do
         }
     end
 
-    local function darkmoonGuide()
-        local info = read(C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo, ticket)
-        local have = type(info) == "table" and number(info.quantity) or nil
-        local reputation = read(C_Reputation and C_Reputation.GetFactionDataByID, faireFaction)
-        local characterLevel = number(read(UnitLevel, "player")) or 0
-        local rank = type(reputation) == "table" and number(reputation.reaction)
-        local standing = type(reputation) == "table" and number(reputation.currentStanding)
-        local baseline = type(reputation) == "table" and number(reputation.currentReactionThreshold)
-        local neutralProgress = rank == 4 and standing and baseline and (standing - baseline)
+    local faireMarketInputs, fairePriceComparison
+    local marketPlan, scanNotice
+    local function darkmoonGuide(have)
+        local reputation = faireReputation()
+        local characterLevel = playerLevel()
+        local snapshot = ns.DarkmoonAuctions.GetSnapshot()
+        local _, inputs = faireMarketInputs(-1, math.huge, snapshot)
         local rows = {}
         for _, vendor in ipairs(faireVendors) do
             for _, reward in ipairs(vendor[3]) do
                 local item, needed = reward[1], reward[2]
                 local tier = faireTiers[reward[3]]
                 local low = characterLevel > 0 and characterLevel < tier[1]
-                local locked = tier[3] and ((rank and rank > 4) or (neutralProgress and neutralProgress >= tier[3]))
-                local held, unit = count(item), price(item)
-                local npc = ns.ACTIVE_LANG == "ko" and vendor[1] or vendor[2]
+                local locked = tier[3] and reputation and reputation >= tier[3]
+                local held = inputs[item].held
+                local comparison = fairePriceComparison(item, needed, tier[2], inputs, true)
+                local npc = faireVendorName(vendor)
                 local detail = L.currencyTurnIn:format(npc, held, needed, tier[1])
                 local ready = not low and not locked and held >= needed
                 if locked then detail = detail .. " · " .. L.currencyRepLimit end
                 if ready then detail = detail .. " · " .. L.currencyCanTurnIn end
-                local title = ns.ItemName and ns.ItemName(item) or ("#" .. item)
+                if comparison.stock then
+                    detail = detail .. "\n" .. L.currencyFaireScannedStock:format(comparison.stock)
+                    local shortage = needed - held - comparison.stock
+                    if shortage > 0 then detail = detail .. " · " .. L.currencyFaireBundleShort:format(shortage) end
+                end
+                if comparison.craft then
+                    detail = detail .. "\n" .. L.currencyFaireCraftBundle:format(comparison.craft.yield, comparison.craft.casts)
+                end
                 rows[#rows + 1] = {
-                    id = item, title = title, detail = detail, gain = L.currencyTickets:format(tier[2]),
-                    price = unit and L.currencyPerTicket:format(favorMoney(unit * needed / tier[2])) or L.currencyNoPrice,
-                    cost = unit and unit * needed / tier[2] or math.huge,
-                    ready = ready, low = low or locked == true,
+                    id = item, title = itemName(item), detail = detail, gain = L.currencyTickets:format(tier[2]),
+                    price = comparison.text, priceWide = true, cost = comparison.cost,
+                    ready = ready, low = low or locked == true, npc = npc,
                 }
             end
         end
@@ -1166,30 +1224,483 @@ do
         elseif quest and read(quests and quests.IsOnQuest, quest) then
             bonus = L.currencyFaireIntroActive
         end
-        local rewards = {}
-        for _, goal in ipairs(faireGoals) do
-            local status = L.currencyTickets:format(goal.cost)
-            if have and have < goal.cost then
-                status = status .. " · " .. L.currencyShort:format(goal.cost - have)
-            elseif have and characterLevel >= goal.level then
-                status = status .. " · " .. L.currencyTicketsReady
-            end
-            rewards[#rewards + 1] = L[goal.label]:format(goal.level) .. "  |cffffcc80" .. status .. "|r"
-        end
+        local note = L.currencyFairePriceNote .. "\n" .. L.currencyFaireEarnCostBasis
+        if snapshot and date then note = note .. "\n" .. L.currencyFairePlanAge:format(date("%m-%d %H:%M", snapshot.time)) end
+        if scanNotice then note = note .. "\n" .. scanNotice end
         return {
-            have = have, rows = rows, bonus = bonus, rewards = rewards,
+            have = have, rows = rows, bonus = bonus,
             guide = {
                 {L.currencyFaireCheck, L.currencyFaire1},
                 {L.currencyFaireTickets, L.currencyFaire2},
                 {L.currencyFaireRedeem, L.currencyFaire3},
             },
-            place = L.currencyFaireVenue, heading = L.currencyFaireRoutes, note = L.currencyFairePriceNote,
+            place = L.currencyFaireVenue, heading = L.currencyFaireRoutes, note = note,
         }
     end
 
-    function Panel.Data(kind, need)
-        if kind == "darkmoon" then return darkmoonGuide() end
-        if ns.Favor then return favorGuide(need) end
+    faireMarketInputs = function(reputation, level, snapshot)
+        local offers, inputs, signature = {}, {}, {}
+        local leveling = ns.Leveling
+        local status = ns.RecipeStatus
+        local ranks = status.currentRanks()
+        local record = status.myRecord()
+        local saved = record and record.profs or {}
+        local learned = {}
+        for skillLine, skill in pairs(saved) do
+            if ranks[skillLine] or not next(ranks) then
+                for spell in pairs(skill.spells or {}) do learned[spell] = true end
+            end
+        end
+        local function known(recipe)
+            local spell = recipe[R_SPELL]
+            if ns.IsOtherFaction and ns.IsOtherFaction(recipe) then return false end
+            if learned[spell] or read(IsPlayerSpell, spell) == true then return true end
+            local api = C_TradeSkillUI
+            if api and (read(api.IsTradeSkillLinked) or read(api.IsTradeSkillGuild) or read(api.IsNPCCrafting)) then return false end
+            local info = read(api and api.GetRecipeInfo, spell)
+            local active = type(info) == "table" and info.learned
+            return not (issecretvalue and issecretvalue(active)) and active == true
+        end
+
+        local function add(id, depth)
+            local input = inputs[id]
+            if not input then
+                local vendor
+                if not (ns.VendorLimited and ns.VendorLimited[id]) then vendor = leveling.Prices.Vendor(id) end
+                input = { held = count(id), listings = snapshot and snapshot.items[id], vendor = vendor, depth = -1 }
+                inputs[id] = input
+            end
+            if depth <= input.depth then return end
+            input.depth = depth
+            if depth == 0 then return end
+            input.recipes = {}
+            for _, recipe in ipairs(leveling.CraftCost.Recipes(id) or {}) do
+                local required, materials = {}, {}
+                for _, material in ipairs(recipe[R_REAG]) do
+                    local reagent, quantity = material[1], material[2]
+                    if not required[reagent] then materials[#materials + 1] = { reagent, 0 } end
+                    required[reagent] = (required[reagent] or 0) + quantity
+                    add(reagent, depth - 1)
+                end
+                for _, material in ipairs(materials) do material[2] = required[material[1]] end
+                input.recipes[#input.recipes + 1] = { recipe = recipe, yield = math.max(1, recipe[R_QTY] or 1),
+                    materials = materials, learned = known(recipe) }
+            end
+        end
+        for _, vendor in ipairs(faireVendors) do
+            for _, material in ipairs(vendor[3]) do
+                local id, size, index = unpack(material)
+                local tier = faireTiers[index]
+                if level >= tier[1] and (not tier[3] or reputation < tier[3]) then
+                    add(id, darkmoonPlan.CraftDepth)
+                    offers[index] = offers[index] or {}
+                    local list = offers[index]
+                    list[#list + 1] = { id = id, size = size, npc = faireVendorName(vendor) }
+                end
+            end
+        end
+        local ids = {}
+        for id in pairs(inputs) do ids[#ids + 1] = id end
+        table.sort(ids)
+        local unpriced = 0
+        for _, id in ipairs(ids) do
+            local input = inputs[id]
+            signature[#signature + 1] = ("%d,%d,%s"):format(id, input.held, tostring(input.vendor))
+            for _, recipe in ipairs(input.recipes or {}) do
+                signature[#signature + 1] = tostring(recipe.recipe[R_SPELL]) .. (recipe.learned and "+" or "-")
+            end
+            if not input.listings then unpriced = unpriced + 1 end
+        end
+        return offers, inputs, ids, table.concat(signature, "|"), unpriced
+    end
+
+    local function marketMoney(copper)
+        return ns.Leveling.Money(copper, false, true)
+    end
+
+    local function cachedMarketPrice(id)
+        local unit, _, stock = price(id)
+        return unit, stock
+    end
+
+    local function usesEstimatedPrices(quote)
+        for _, purchase in ipairs(quote.purchases or {}) do
+            if purchase.band.estimated then return true end
+        end
+        for _, craft in ipairs(quote.crafts or {}) do
+            for _, reagent in ipairs(craft.reagents) do
+                if usesEstimatedPrices(reagent) then return true end
+            end
+        end
+        return false
+    end
+
+    fairePriceComparison = function(item, quantity, tickets, inputs, estimateBuy, checkpoint)
+        local input = inputs[item]
+        local bought, stock, buyText, craftText
+        if input.listings then
+            bought, stock = darkmoonPlan.BuyoutCost(input.listings, quantity)
+            buyText = bought and marketMoney(bought / tickets) or L.currencyFaireBuyoutShort
+        elseif estimateBuy then
+            local unit
+            unit, stock = cachedMarketPrice(item)
+            if unit and (not stock or stock >= quantity) then
+                bought = unit * quantity
+                buyText = L.currencyFairePriceEstimate:format(marketMoney(bought / tickets))
+            elseif stock and stock < quantity then
+                buyText = L.currencyFaireBuyoutShort
+            end
+        end
+
+        local craftCost, craft
+        if input.recipes and #input.recipes > 0 then
+            local quote = darkmoonPlan.CraftQuote(item, quantity, inputs, cachedMarketPrice, checkpoint)
+            if quote then
+                craftCost = quote.cost
+                craft = #quote.crafts == 1 and quote.crafts[1] or nil
+                craftText = marketMoney(craftCost / tickets)
+                if usesEstimatedPrices(quote) then craftText = L.currencyFairePriceEstimate:format(craftText) end
+            end
+            craftText = craftText or L.currencyFaireMaterialsShort
+        end
+        local text = L.currencyFaireBuyPerTicket:format(buyText or L.currencyNoPrice)
+        if craftText then text = L.currencyFaireCraftPerTicket:format(craftText) .. "\n" .. text end
+        return { text = text,
+            cost = math.min(bought or math.huge, craftCost or math.huge) / tickets, stock = stock, craft = craft }
+    end
+
+    local function startMarketPlan(reputation, level, have, offers, inputs, cache)
+        local profiler = type(debugprofilestop) == "function" and debugprofilestop
+        local started
+        local function checkpoint()
+            if profiler and profiler() - started > 3 then coroutine.yield() end
+        end
+        local run = coroutine.create(function()
+            local plan = darkmoonPlan.SolveMarket(reputation, level, darkmoonPlan.Goal - have, offers, inputs, checkpoint)
+            if plan then
+                for _, step in ipairs(plan.steps) do
+                    step.priceComparison = fairePriceComparison(step.offer.id, step.total, step.gain,
+                        inputs, false, checkpoint).text
+                end
+            end
+            return plan
+        end)
+        local function advance()
+            if marketPlan ~= cache then return end
+            started = profiler and profiler() or 0
+            local ok, result = coroutine.resume(run)
+            if not ok then
+                cache.done, cache.failed = true, true
+                error(result)
+            elseif coroutine.status(run) == "dead" then
+                cache.plan, cache.done = result, true
+                if Panel.IsShown() then Panel.Refresh() end
+            else
+                C_Timer.After(0, advance)
+            end
+        end
+        C_Timer.After(0, advance)
+    end
+
+    local function getPlanShopping(step)
+        local shopping, crafts = {}, {}
+        local function collect(quote)
+            for _, purchase in ipairs(quote.purchases or {}) do
+                local band = purchase.band
+                local item = shopping[band.id] or { held = 0, auction = 0, vendor = 0, prices = {}, cost = 0 }
+                shopping[band.id] = item
+                local quantity = purchase.amount
+                item[band.kind] = item[band.kind] + quantity
+                item.cost = item.cost + quantity * band.price
+                if band.kind == "auction" then item.prices[band.price] = (item.prices[band.price] or 0) + quantity end
+            end
+            for _, craft in ipairs(quote.crafts or {}) do
+                for _, material in ipairs(craft.reagents) do collect(material) end
+                crafts[#crafts + 1] = craft
+            end
+        end
+        collect(step.quote)
+        local detail, bundles, ids = {}, {}, {}
+        for id in pairs(shopping) do ids[#ids + 1] = id end
+        table.sort(ids)
+        for _, id in ipairs(ids) do
+            local order = shopping[id]
+            local name = itemName(id)
+            local actions = {}
+            if order.auction > 0 then actions[#actions + 1] = L.currencyFaireAuctionBuy:format(order.auction) end
+            if order.vendor > 0 then actions[#actions + 1] = L.currencyFaireVendorBuy:format(order.vendor) end
+            if order.held > 0 then actions[#actions + 1] = L.currencyFaireUseHeld:format(order.held) end
+            local line = name .. " · " .. table.concat(actions, " · ")
+            if order.cost > 0 then line = line .. " · " .. marketMoney(order.cost) end
+            detail[#detail + 1] = line
+            bundles[#bundles + 1] = line
+            local bands = {}
+            for unit in pairs(order.prices) do bands[#bands + 1] = unit end
+            table.sort(bands)
+            for _, unit in ipairs(bands) do
+                bundles[#bundles + 1] = L.currencyFairePriceBand:format(marketMoney(unit), order.prices[unit])
+            end
+        end
+        for _, craft in ipairs(crafts) do
+            detail[#detail + 1] = L.currencyFaireCraftAction:format(itemName(craft.recipe[R_ITEM]),
+                craft.casts, craft.casts * craft.yield)
+        end
+        return table.concat(detail, "\n"), bundles, #crafts == 0 and step.cost == 0
+    end
+
+    local function fairePurchasePlan(have)
+        local goal = darkmoonPlan.Goal
+        local reputation, standing = faireReputation()
+        local level = playerLevel()
+        local guide = { have = have, need = goal, rows = {}, heading = L.currencyFairePlanSteps,
+            columns = L.currencyFairePlanColumns, place = L.currencyFairePlanRep:format(standing or L.currencyUnknown),
+            note = L.currencyFairePlanNote .. "\n" .. L.currencyFairePlanCostBasis }
+        if have and have >= goal then
+            guide.ready = L.currencyFaireGoalMet:format(goal)
+            return guide
+        end
+        if have == nil or reputation == nil or level <= 0 then
+            guide.bonus = L.currencyFairePlanWaiting
+            return guide
+        end
+
+        local auctions = ns.DarkmoonAuctions
+        local snapshot = auctions.GetSnapshot()
+        local offers, inputs, _, signature, unpriced = faireMarketInputs(reputation, level, snapshot)
+
+        local limits = {}
+        for index, tier in ipairs(faireTiers) do
+            if tier[3] and level >= tier[1] then
+                limits[#limits + 1] = L.currencyFairePlanLimit:format(index, darkmoonPlan.TurnsLeft(reputation, tier[3]))
+            end
+        end
+        if #limits > 0 then
+            guide.place = guide.place .. "\n" .. L.currencyFairePlanLimitTitle .. " " .. table.concat(limits, " · ")
+        end
+        if snapshot and date then
+            guide.note = guide.note .. "\n" .. L.currencyFairePlanAge:format(date("%m-%d %H:%M", snapshot.time))
+        end
+        if unpriced > 0 then guide.note = guide.note .. "\n" .. L.currencyFairePlanUnpriced:format(unpriced) end
+        if scanNotice then guide.note = guide.note .. "\n" .. scanNotice end
+        local cachedStamp = ns.Leveling.Prices.Status()
+        local key = ("%d:%d:%d:%s:%s:%s"):format(reputation, level, have, tostring(L.currencyFairePlanTab),
+            tostring(cachedStamp), signature)
+        if not marketPlan or marketPlan.key ~= key or marketPlan.snapshot ~= snapshot then
+            marketPlan = { key = key, snapshot = snapshot }
+            startMarketPlan(reputation, level, have, offers, inputs, marketPlan)
+        end
+        if not marketPlan.done then guide.bonus = L.currencyFaireOptimizing; return guide end
+        local plan = marketPlan.plan
+        if not plan then
+            guide.bonus = marketPlan.failed and L.currencyFairePlanFailed or L.currencyFaireStockUnavailable
+            return guide
+        end
+
+        guide.ready = L.currencyFairePlanTotal:format(have + plan.gain, marketMoney(plan.cost))
+        for index, step in ipairs(plan.steps) do
+            local offer = step.offer
+            local shopping, bands, ready = getPlanShopping(step)
+            local detail = L.currencyFairePlanStep:format(step.tier, offer.npc, offer.size, step.turns, step.total)
+                .. "\n" .. L.currencyFaireStepCost:format(marketMoney(step.cost)) .. "\n" .. shopping
+            guide.rows[index] = { id = offer.id, title = ("%d. %s"):format(index, itemName(offer.id)),
+                detail = detail, gain = L.currencyTickets:format(step.gain), price = step.priceComparison, priceWide = true,
+                npc = offer.npc, bundles = bands, ready = ready }
+        end
+        return guide
+    end
+
+    local function faireRewards(have)
+        local rows = {}
+        local level = playerLevel()
+        for _, reward in ipairs(faireCatalog.rewards) do
+            local low = level > 0 and level < reward.level
+            local detail = L.currencyTurnInLevel:format(reward.level)
+            if reward.equip then detail = detail .. " · " .. L.currencyEquipLevel:format(reward.equip) end
+            if reward.profession then detail = detail .. " · " .. skillText(reward.profession, reward.skill) end
+            if reward.note then detail = detail .. " · " .. L[reward.note] end
+            rows[#rows + 1] = { id = reward.id, title = itemName(reward.id), detail = detail,
+                gain = L.currencyTickets:format(reward.cost), price = balanceText(have, reward.cost, low),
+                low = low, npc = L.currencyFaireGelvas, faireGoal = reward.cost == darkmoonPlan.Goal,
+                category = reward.category }
+        end
+        return { have = have, rows = rows, place = L.currencyFaire3, heading = L.currencyRewardsTab,
+            columns = L.currencySpendColumn }
+    end
+
+    local function faireDecks(have)
+        local rows = {}
+        for _, deckData in ipairs(faireCatalog.decks) do
+            local held, cards = 0, {}
+            for index = 1, 8 do
+                local item = index == 1 and deckData.ace or (deckData.two + index - 2)
+                local owned = count(item) > 0
+                held = held + (owned and 1 or 0)
+                cards[#cards + 1] = (owned and "|cff7ddc8a✓|r " or "– ") .. itemName(item)
+            end
+            local assembled = count(deckData.deck) > 0 or count(deckData.alternate) > 0
+            local detail = itemName(deckData.deck) .. "\n" .. L.currencyFaireAce:format(L[deckData.source])
+            rows[#rows + 1] = { id = deckData.id, title = itemName(deckData.id), detail = detail,
+                gain = L.currencyCardCount:format(held), ready = assembled or held == 8,
+                price = assembled and L.currencyDeckHeld or (held == 8 and L.currencyDeckReady or nil),
+                bundles = cards, npc = L.currencyFaireProfessor }
+        end
+        return { have = have, rows = rows, place = L.currencyFairePaleo, bonus = L.currencyFaireDeckSteps,
+            heading = L.currencyDecksTab, note = L.currencyFaireDeckDrops, columns = L.currencyDeckProgress }
+    end
+
+    local function faireVendors(have)
+        local rows = {}
+        for _, vendor in ipairs(faireCatalog.vendors) do
+            for _, item in ipairs(vendor.items) do
+                local name = L[vendor.name]
+                local detail = item[4] and (name .. " · " .. L.currencyLimitedStock) or name
+                rows[#rows + 1] = { id = item[1], title = itemName(item[1]), detail = detail, npc = name,
+                    gain = favorMoney(item[2]), price = L.currencyShopStack:format(item[3] or 1) }
+            end
+        end
+        rows[#rows + 1] = { id = 19450, title = itemName(19450), detail = L.currencyFaireJubling,
+            gain = L.currencyQuestReward, npc = L.currencyFaireMorja }
+        return { have = have, rows = rows, place = L.currencyFaireVenue, heading = L.currencyVendorsTab,
+            columns = L.currencyShopColumn }
+    end
+
+    local function favorStanding(side)
+        local faction = favorCatalog.factions[side]
+        local data = faction and read(C_Reputation and C_Reputation.GetFactionDataByID, faction)
+        local reaction = type(data) == "table" and number(data.reaction)
+        return reaction and reaction - 1 or nil
+    end
+
+    local function favorVendorName(key, side)
+        return L[key .. (side or "")] or L[key] or L.favorLabel
+    end
+
+    local function professionVendor(side, skillLine)
+        local vendors = ns.IS_KO and favorCatalog.koreanVendors or favorCatalog.vendors
+        return vendors[side] and vendors[side][skillLine]
+    end
+
+    local function favorRewardRows(have, side)
+        local rows, level, standing = {}, playerLevel(), favorStanding(side)
+        for _, reward in ipairs(favorCatalog.rewards) do
+            local id = type(reward.id) == "table" and reward.id[side] or reward.id
+            if type(id) == "number" then
+                local npc = favorVendorName(reward.vendor, side)
+                local low = (standing and standing < reward.rep)
+                    or (reward.level and level > 0 and level < reward.level)
+                local detail = table.concat({
+                    npc, L.currencyRepRequired:format(RecipeBrowserWindow.standingName(reward.rep)),
+                }, " · ")
+                if reward.note then detail = detail .. " · " .. L[reward.note] end
+                rows[#rows + 1] = { id = id, title = itemName(id), detail = detail,
+                    gain = L.favorAmount:format(reward.cost), price = balanceText(have, reward.cost, low),
+                    low = low == true, favorCost = reward.cost, npc = npc, category = reward.category }
+            end
+        end
+        for _, entry in ipairs(favorCatalog.certifications) do
+            local npc = professionVendor(side, entry[1])
+            local detail = skillText(entry[1], 300) .. " · " .. L.currencyAccountTitle
+            if npc then detail = npc .. " · " .. detail end
+            rows[#rows + 1] = { id = entry[2], title = itemName(entry[2]), detail = detail,
+                gain = L.favorAmount:format(1000), price = balanceText(have, 1000),
+                favorCost = 1000, npc = npc, category = "currencyFavorCertification" }
+        end
+        return rows
+    end
+
+    local function favorRecipeRows(have, side, skillLine)
+        local rows, standing = {}, favorStanding(side)
+        local professionData = ns.Data and ns.Data[skillLine]
+        for _, recipe in ipairs(professionData and professionData.recipes or {}) do
+            local metadata = favorCatalog.recipeItems[recipe[R_SPELL]]
+            local source = resolveRecipeSrc(recipe)
+            local cost = ns.Favor.RecipeCost(recipe, source)
+            if cost and not hasOtherFaction(recipe) then
+                local rank = metadata and metadata[2]
+                local low = rank and standing and standing < rank
+                local npc = professionVendor(side, skillLine)
+                local detail = skillText(skillLine, recipe[R_ORANGE])
+                if rank and rank > 0 then
+                    detail = detail .. " · " .. L.currencyRepRequired:format(RecipeBrowserWindow.standingName(rank))
+                end
+                if source and source ~= "" then
+                    detail = detail .. "\n" .. source:gsub(" · 상인의 호의%s*%d+", ""):gsub(" · Merchant's Favor%s*%d+", "")
+                elseif npc then
+                    detail = detail .. "\n" .. npc
+                end
+                local book = recipe[ns.R_BOOK] or (metadata and metadata[1])
+                rows[#rows + 1] = { id = book and book > 0 and book or recipe[R_ITEM], spell = recipe[R_SPELL],
+                    title = book and book > 0 and itemName(book) or resolveRecipeName(recipe), detail = detail,
+                    gain = L.favorAmount:format(cost), price = balanceText(have, cost, low),
+                    low = low == true, favorCost = cost, recipe = recipe, npc = npc, icon = resolveRecipeIcon(recipe) }
+            end
+        end
+        return rows
+    end
+
+    local function undermineGuide(section)
+        local data = catalog.undermine
+        local info = read(C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo, data.currency)
+        local have = type(info) == "table" and number(info.quantity) or nil
+        local cap = type(info) == "table" and number(info.maxQuantity) or nil
+        local guide = { have = have, cap = cap and cap > 0 and cap or data.cap, rows = {},
+            place = L.currencyUnderminePlace, heading = L.currencyRewardsTab, columns = L.currencySpendColumn }
+        if section == "rewards" then
+            local level = playerLevel()
+            for _, group in ipairs(data.rewards) do
+                local detail = group.level and L.currencyEquipLevel:format(group.level)
+                    or (group.profession and skillText(group.profession, group.skill))
+                if group.note then detail = detail and (detail .. " · " .. L[group.note]) or L[group.note] end
+                local low = group.level and level > 0 and level < group.level
+                for _, id in ipairs(group.items) do
+                    guide.rows[#guide.rows + 1] = { id = id, title = itemName(id), detail = detail,
+                        gain = L.currencyUndermineAmount:format(group.cost), price = balanceText(have, group.cost, low),
+                        low = low == true, npc = L.currencyUndermineNPC, category = group.category }
+                end
+            end
+            return guide
+        end
+
+        local quests = C_QuestLog
+        local intro = read(quests and quests.IsQuestFlaggedCompleted, data.intro)
+        guide.guide = {
+            {L.currencyUndermineBosses, L.currencyUndermineBossLoot},
+            {L.currencyUndermineIntro, intro and L.currencyUndermineIntroDone or L.currencyUndermineIntroText},
+        }
+        guide.heading = L.currencyUndermineWeekly
+        guide.columns = nil
+        guide.note = L.currencyUndermineWeeklyNote
+        for _, quest in ipairs(data.weekly) do
+            local active = read(quests and quests.IsOnQuest, quest.id)
+            guide.rows[#guide.rows + 1] = { id = data.satchel, title = L[quest.label],
+                detail = L[quest.bosses], gain = active and L.currencyUndermineActive or nil,
+                ready = active == true, npc = L.currencyUndermineNPC }
+        end
+        return guide
+    end
+
+    function Panel.Data(kind, need, section, skillLine)
+        if kind == "darkmoon" then
+            local info = read(C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo, ticket)
+            local have = type(info) == "table" and number(info.quantity) or nil
+            if section == "plan" then return fairePurchasePlan(have) end
+            if section == "rewards" then return faireRewards(have) end
+            if section == "decks" then return faireDecks(have) end
+            if section == "vendors" then return faireVendors(have) end
+            return darkmoonGuide(have)
+        end
+        if kind == "undermine" then return undermineGuide(section) end
+        if not ns.Favor then return end
+        if section == "rewards" or section == "recipes" then
+            local have = ns.Favor.Have()
+            local side = resolvePlayerFaction()
+            local rows = section == "recipes" and favorRecipeRows(have, side, skillLine or profession)
+                or favorRewardRows(have, side)
+            local _, location = intakeText()
+            return { have = have, rows = rows, place = location, heading = L[sectionLabels[section]],
+                columns = L.currencySpendColumn, note = L.currencyFavorPlanTip }
+        end
+        return favorGuide(need)
     end
 
     local function label(parent, template, x, y, width)
@@ -1207,6 +1718,7 @@ do
         ns.UIKit:ApplyBackdrop(card, 1, 1)
         card:SetBackdropColor(unpack(background or Theme.bgSub))
         card:SetBackdropBorderColor(unpack(Theme.border))
+        if ns.Skin then if name then ns.Skin.Window(card) else ns.Skin.Card(card) end end
         return card
     end
 
@@ -1226,12 +1738,42 @@ do
         icon:SetScript("OnEnter", function(self)
             if not (row.entry and GameTooltip) then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            if GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.entry.id)
-            else GameTooltip:SetText(row.entry.title) end
+            local entry = row.entry
+            if entry.id and entry.id > 0 and GameTooltip.SetItemByID then
+                GameTooltip:SetItemByID(entry.id)
+            elseif entry.spell and GameTooltip.SetSpellByID then
+                GameTooltip:SetSpellByID(entry.spell)
+            else
+                GameTooltip:SetText(entry.title)
+            end
             for _, bundle in ipairs(row.entry.bundles or {}) do GameTooltip:AddLine(bundle, 1, 1, 1, true) end
+            if entry.favorCost then GameTooltip:AddLine(L.currencyUseFavorGoal, .46, .87, .60, true) end
+            if entry.faireGoal then GameTooltip:AddLine(L.currencyFairePlanOpen, .46, .87, .60, true) end
             GameTooltip:Show()
         end)
         icon:SetScript("OnLeave", GameTooltip_Hide)
+        icon:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        icon:SetScript("OnClick", function(_, button)
+            local entry = row.entry
+            if not entry then return end
+            if button == "RightButton" then
+                if entry.recipe and resolveRecipeSrc(entry.recipe) ~= "" then
+                    RecipeBrowserWindow.findRecipeOnMap(entry.recipe)
+                elseif entry.npc then
+                    RecipeBrowserWindow.launchInMapFinder("N " .. entry.npc)
+                end
+            elseif entry.favorCost or entry.faireGoal then
+                if entry.favorCost then
+                    target = entry.favorCost
+                    page.favor = "earn"
+                else
+                    page.darkmoon = "plan"
+                end
+                frame.scroll:SetVerticalScroll(0)
+                GameTooltip_Hide()
+                Panel.Refresh()
+            end
+        end)
         row.icon = icon
         row.title = label(row, "GameFontNormal", 52, -9, CONTENT - 224)
         row.detail = label(row, "GameFontHighlightSmall", 52, -27, CONTENT - 224)
@@ -1246,10 +1788,15 @@ do
         row.entry = entry
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", 0, -offset)
-        row.icon.texture:SetTexture(ns.ItemIcon and ns.ItemIcon(entry.id) or 134400)
+        local texture = entry.id and entry.id > 0 and ns.ItemIcon and ns.ItemIcon(entry.id)
+        row.icon.texture:SetTexture(texture or entry.icon or 134400)
         row.marker:SetColorTexture(.36, .72, .49, 1)
         row.marker:SetShown(entry.ready == true)
         row.icon.texture:SetDesaturated(entry.low == true)
+        local priceWidth = entry.priceWide and 204 or 152
+        local detailWidth = CONTENT - priceWidth - 72
+        row.title:SetWidth(detailWidth)
+        row.detail:SetWidth(detailWidth)
         row.title:SetText(entry.title)
         row.title:SetTextColor(unpack(entry.low and Theme.muted or Theme.text))
         row.detail:ClearAllPoints()
@@ -1259,7 +1806,8 @@ do
         row.gain:SetText(entry.gain)
         row.gain:SetTextColor(unpack(entry.low and Theme.muted or Theme.accent))
         row.price:ClearAllPoints()
-        row.price:SetPoint("TOPLEFT", row.gain, "BOTTOMLEFT", 0, -4)
+        row.price:SetPoint("TOPRIGHT", row.gain, "BOTTOMRIGHT", 0, -4)
+        row.price:SetWidth(priceWidth)
         row.price:SetText(entry.price)
         local height = math.max(49, 23 + math.max(row.title:GetStringHeight() + row.detail:GetStringHeight(),
             row.gain:GetStringHeight() + row.price:GetStringHeight()))
@@ -1272,38 +1820,72 @@ do
         return frame and frame:IsShown() or false
     end
 
+    local function styleButton(button, active)
+        button.normalStyle()
+        if ns.Skin then ns.Skin.Select(button, active) end
+        if active then
+            button:SetBackdropColor(.24, .18, .105, 1)
+            button:SetBackdropBorderColor(.75, .51, .27, 1)
+        end
+    end
+
     function Panel.Refresh()
         if not Panel.IsShown() then return end
-        local guide = Panel.Data(selected, target)
+        local section = page[selected]
+        local guide = Panel.Data(selected, section == "earn" and target or nil, section, profession)
         if not guide then return end
         frame.header:SetText(L.currencyTab)
         frame.buttons.favor:SetText(L.favorLabel)
         frame.buttons.darkmoon:SetText(L.currencyDarkmoon)
+        frame.buttons.undermine:SetText(L.currencyUndermine)
         for key, button in pairs(frame.buttons) do
-            button.normalStyle()
-            if key == selected then
-                button:SetBackdropColor(.24, .18, .105, 1)
-                button:SetBackdropBorderColor(.75, .51, .27, 1)
+            styleButton(button, key == selected)
+        end
+        local visibleIndex = 0
+        for _, key in ipairs(sectionKeys) do
+            local button = frame.sections[key]
+            local visible = enabledSections[selected][key] == true
+            button:SetShown(visible)
+            if visible then
+                button:ClearAllPoints()
+                button:SetPoint("TOPLEFT", LEFT + visibleIndex * 130, -122)
+                button:SetText(L[sectionLabels[key]])
+                styleButton(button, key == section)
+                visibleIndex = visibleIndex + 1
             end
         end
+        local showProfessions = section == "recipes"
+        frame.professions:SetShown(showProfessions)
+        if showProfessions then
+            for skillLine, button in pairs(frame.professions.buttons) do
+                button:SetText(resolveProfName(PROF_BY_ID[skillLine]))
+                styleButton(button, skillLine == profession)
+            end
+        end
+        frame.scroll:SetPoint("TOPLEFT", LEFT, showProfessions and -185 or -153)
         local have = guide.have == nil and L.currencyUnknown or tostring(guide.have)
         local wallet = L.currencyWallet:format(have)
+        if guide.cap then wallet = wallet .. " / " .. guide.cap end
         if guide.need then wallet = wallet .. "   ·   " .. L.currencyTarget:format(guide.need) end
         if guide.need and guide.have then
             wallet = wallet .. "   ·   " .. (guide.have >= guide.need and L.favorEnough
                 or L.currencyShort:format(guide.need - guide.have))
         end
         frame.wallet:SetText(wallet)
-        frame.map:SetText(L.currencyTurnInMap)
-        frame.map:SetShown(selected == "favor" and guide.place ~= nil)
+        frame.map:SetText(selected == "undermine" and L.currencyUndermineMap or L.currencyTurnInMap)
+        frame.map:SetShown(selected ~= "darkmoon" and guide.place ~= nil)
+        local scanDone, scanTotal = ns.DarkmoonAuctions.GetProgress()
+        frame.scan:SetText(scanDone and L.currencyFaireScanProgress:format(scanDone, scanTotal) or L.currencyFaireScan)
+        frame.scan:SetEnabled(not scanDone)
+        frame.scan:SetShown(selected == "darkmoon" and (section == "earn"
+            or (section == "plan" and guide.have ~= nil and guide.have < darkmoonPlan.Goal)))
         local steps = {}
         if guide.place then steps[#steps + 1] = "|cffffcc80" .. guide.place .. "|r" end
-        for index, step in ipairs(guide.guide) do
+        for index, step in ipairs(guide.guide or {}) do
             steps[#steps + 1] = ("|cfff5dbad%d. %s|r  %s"):format(index, step[1], step[2])
         end
         if guide.bonus then steps[#steps + 1] = "|cffb0cfe3" .. guide.bonus .. "|r" end
         if guide.ready then steps[#steps + 1] = "|cff7ddc8a" .. guide.ready .. "|r" end
-        for _, reward in ipairs(guide.rewards or {}) do steps[#steps + 1] = reward end
         frame.steps:SetText(table.concat(steps, "\n"))
         local summaryHeight = frame.steps:GetStringHeight() + 22
         frame.summary:SetHeight(summaryHeight)
@@ -1311,15 +1893,32 @@ do
         frame.heading:ClearAllPoints()
         frame.heading:SetPoint("TOPLEFT", 1, -y)
         frame.heading:SetText(guide.heading)
-        frame.columns:SetText(L.currencyGainCost)
+        frame.columns:SetText(guide.columns or (selected ~= "undermine" and L.currencyGainCost or nil))
         frame.note:SetText(guide.note)
         y = y + frame.heading:GetStringHeight() + 4 + frame.note:GetStringHeight() + 11
+        local currentCategory, categoryCount = nil, 0
         for index, entry in ipairs(guide.rows) do
+            if entry.category and entry.category ~= currentCategory then
+                currentCategory = entry.category
+                categoryCount = categoryCount + 1
+                local heading = frame.categoryHeadings[categoryCount]
+                if not heading then
+                    heading = label(frame.child, "GameFontNormal", 8, 0, CONTENT - 16)
+                    heading:SetTextColor(unpack(Theme.accent))
+                    frame.categoryHeadings[categoryCount] = heading
+                end
+                heading:ClearAllPoints()
+                heading:SetPoint("TOPLEFT", 8, -(y + 4))
+                heading:SetText(L[currentCategory])
+                heading:Show()
+                y = y + heading:GetStringHeight() + 11
+            end
             local row = frame.rows[index]
             if not row then row = makeRoute(frame.child); frame.rows[index] = row end
             y = y + renderRoute(row, entry, y)
         end
         for index = #guide.rows + 1, #frame.rows do frame.rows[index]:Hide() end
+        for index = categoryCount + 1, #frame.categoryHeadings do frame.categoryHeadings[index]:Hide() end
         frame.child:SetHeight(math.max(1, y))
     end
 
@@ -1349,10 +1948,36 @@ do
         balance:SetSize(CONTENT, 39)
         f.wallet = label(balance, "GameFontNormalLarge", 12, -10, CONTENT - 138)
         f.wallet:SetTextColor(.97, .90, .76)
-        f.map = RecipeBrowserWindow.createRecipeFlatButton(balance, 108, 25, false, RecipeBrowserWindow.findFavorIntake)
+        f.map = RecipeBrowserWindow.createRecipeFlatButton(balance, 108, 25, false, function()
+            if selected == "undermine" then
+                if not RecipeBrowserWindow.launchInMapFinder("N " .. L.currencyUndermineNPC) then
+                    print(L.currencyUnderminePlace)
+                end
+            else
+                RecipeBrowserWindow.findFavorIntake()
+            end
+        end)
         f.map:SetPoint("RIGHT", -8, 0)
+        f.scan = RecipeBrowserWindow.createRecipeFlatButton(balance, 116, 25, false, function()
+            local reputation, level
+            if page.darkmoon == "earn" then
+                reputation, level = -1, math.huge
+            else
+                reputation, level = faireReputation(), playerLevel()
+            end
+            if reputation == nil then return end
+            local _, _, ids = faireMarketInputs(reputation, level)
+            scanNotice = nil
+            local result = ns.DarkmoonAuctions.Scan(ids, function(status)
+                scanNotice = status and L["currencyFaireScan_" .. status] or nil
+                Panel.Refresh()
+            end)
+            if result then scanNotice = L["currencyFaireScan_" .. result] end
+            Panel.Refresh()
+        end)
+        f.scan:SetPoint("RIGHT", -8, 0)
         f.buttons = {}
-        for index, key in ipairs({"favor", "darkmoon"}) do
+        for index, key in ipairs({"favor", "darkmoon", "undermine"}) do
             local button = RecipeBrowserWindow.createRecipeFlatButton(f, 151, 29, false, function()
                 selected = key
                 f.scroll:SetVerticalScroll(0)
@@ -1362,13 +1987,37 @@ do
             f.buttons[key] = button
         end
 
+        f.sections = {}
+        for _, key in ipairs(sectionKeys) do
+            f.sections[key] = RecipeBrowserWindow.createRecipeFlatButton(f, 125, 24, false, function()
+                page[selected] = key
+                f.scroll:SetVerticalScroll(0)
+                Panel.Refresh()
+            end)
+        end
+        f.professions = CreateFrame("Frame", nil, f)
+        f.professions:SetPoint("TOPLEFT", LEFT, -153)
+        f.professions:SetSize(CONTENT, 25)
+        f.professions.buttons = {}
+        local buttonWidth = math.floor((CONTENT - 6 * 4) / #favorCatalog.professions)
+        for index, skillLine in ipairs(favorCatalog.professions) do
+            local button = RecipeBrowserWindow.createRecipeFlatButton(f.professions, buttonWidth, 23, false, function()
+                profession = skillLine
+                f.scroll:SetVerticalScroll(0)
+                Panel.Refresh()
+            end)
+            button:SetPoint("TOPLEFT", (index - 1) * (buttonWidth + 4), 0)
+            f.professions.buttons[skillLine] = button
+        end
+
         local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-        scroll:SetPoint("TOPLEFT", LEFT, -124)
+        scroll:SetPoint("TOPLEFT", LEFT, -153)
         scroll:SetPoint("BOTTOMRIGHT", -30, 14)
         local child = CreateFrame("Frame", nil, scroll)
         child:SetSize(CONTENT, 1)
         scroll:SetScrollChild(child)
         f.scroll, f.child, f.rows = scroll, child, {}
+        f.categoryHeadings = {}
         f.summary = deck(child, {.09, .115, .145, 1})
         f.summary:SetPoint("TOPLEFT", 0, 0)
         f.summary:SetSize(CONTENT, 1)
@@ -1389,17 +2038,27 @@ do
         local prices = ns.Leveling and ns.Leveling.Prices
         if prices and prices.OnChanged then prices.OnChanged(refreshSoon) end
         for _, event in ipairs({"BAG_UPDATE_DELAYED", "CURRENCY_DISPLAY_UPDATE", "UPDATE_FACTION", "PLAYER_LEVEL_UP",
-            "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "ITEM_DATA_LOAD_RESULT", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"}) do
+            "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "ITEM_DATA_LOAD_RESULT", "TRADE_SKILL_LIST_UPDATE"}) do
             pcall(f.RegisterEvent, f, event)
         end
         f:SetScript("OnEvent", refreshSoon)
+        local elapsed = 0
+        f:SetScript("OnUpdate", function(_, seconds)
+            if selected ~= "darkmoon" or not f.scan:IsShown() then return end
+            elapsed = elapsed + seconds
+            if elapsed < .2 then return end
+            elapsed = 0
+            local done, total = ns.DarkmoonAuctions.GetProgress()
+            if done then f.scan:SetText(L.currencyFaireScanProgress:format(done, total)) end
+        end)
         f:SetScript("OnHide", function() if ns.UpdateTabChecks then ns.UpdateTabChecks() end end)
     end
 
     function Panel.Show(kind, need)
         if not frame then build() end
-        selected = kind == "darkmoon" and "darkmoon" or "favor"
+        selected = enabledSections[kind] and kind or "favor"
         target = selected == "favor" and number(need) or nil
+        if target then page.favor = "earn" end
         local host = RecipeBrowserWindow.resolveHostFrame and RecipeBrowserWindow.resolveHostFrame()
         local browser = ns.GetBrowserMainFrame and ns.GetBrowserMainFrame()
         local anchor = browser and browser:IsShown() and browser or (host and host:IsShown() and host) or UIParent
@@ -1475,7 +2134,7 @@ function refreshDetail()
     local okSeen, seen = pcall(RecipeBrowserWindow.sharedSourceText, r)
     if okSeen and seen then where = (where ~= "" and (where .. "\n") or "") .. seen end
     -- a recipe paid with Merchant's Favor: how to get it at auction prices (Modules/Favor.lua)
-    local favorNeed = ns.Favor and ns.Favor.CostOf(resolveRecipeSrc(r))
+    local favorNeed = ns.Favor and ns.Favor.RecipeCost(r, resolveRecipeSrc(r))
     local okFavor, favorLine = false, nil
     if favorNeed then okFavor, favorLine = pcall(RecipeBrowserWindow.favorLine, favorNeed) end
     if okFavor and favorLine then where = (where ~= "" and (where .. "\n") or "") .. favorLine end
@@ -1541,6 +2200,7 @@ end
 
 function RecipeBrowserWindow.buildCheck(parent, label, key)
     local checkWidget = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    if ns.Skin then ns.Skin.Check(checkWidget) end
     checkWidget:SetSize(22, 22)
     local labelRegion = checkWidget.Text or checkWidget.text
     if not labelRegion then
@@ -1564,6 +2224,7 @@ function RecipeBrowserWindow.createRecipeFlatButton(parent, w, h, isAccent, onCl
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(w, h)
     ns.UIKit:ApplyBackdrop(b, 1, 1)
+    if ns.Skin then ns.Skin.Button(b, isAccent and "gold") end
     local function applyNormalButtonLook()
         if isAccent then
             b:SetBackdropColor(0.24, 0.18, 0.12, 0.96)
@@ -1734,6 +2395,7 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     local windowFrame, templated = RecipeBrowserWindow.buildBackdropFrame(UIParent, "EzWoWProfessionRecipesFrame")
     panelFrameEntry = windowFrame
     windowFrame:SetSize(860, 600)
+    if ns.Skin then ns.Skin.PortraitWindow(windowFrame) end
     local currencyTab = RecipeBrowserWindow.createRecipeFlatButton(windowFrame, 86, 24, false, ns.CurrencyPanel.Toggle)
     currencyTab:SetPoint("TOPRIGHT", -17, -34)
     currencyTab:SetText(L.currencyTab)
@@ -1798,6 +2460,7 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     ns.UIKit:ApplyBackdrop(left)
     left:SetBackdropColor(unpack(Theme.bgSub))
     left:SetBackdropBorderColor(unpack(Theme.border))
+    if ns.Skin then ns.Skin.Card(left) end
 
     local search = CreateFrame("EditBox", nil, windowFrame, "BackdropTemplate")
     search:SetPoint("BOTTOMLEFT", left, "TOPLEFT", 60, 4)
@@ -1809,6 +2472,7 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     ns.UIKit:ApplyBackdrop(search, 1, 1)
     search:SetBackdropColor(0.047, 0.067, 0.086, 0.96)
     search:SetBackdropBorderColor(unpack(Theme.border))
+    if ns.Skin then ns.Skin.Input(search) end
     local hint = search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     hint:SetPoint("LEFT", search, "LEFT", 6, 0)
     hint:SetText(L.search)
@@ -1854,6 +2518,7 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     ns.UIKit:ApplyBackdrop(menu)
     menu:SetBackdropColor(0.071, 0.094, 0.122, 0.96)
     menu:SetBackdropBorderColor(unpack(Theme.border))
+    if ns.Skin then ns.Skin.Card(menu) end
     menu:SetPoint("TOPLEFT", fbtn, "BOTTOMLEFT", 0, -2)
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetFrameLevel(windowFrame:GetFrameLevel() + 30)
@@ -2047,6 +2712,7 @@ function RecipeBrowserWindow.buildProfessionBrowserWindow()
     ns.UIKit:ApplyBackdrop(dataEntry)
     dataEntry:SetBackdropColor(unpack(Theme.bgSub))
     dataEntry:SetBackdropBorderColor(unpack(Theme.border))
+    if ns.Skin then ns.Skin.Card(dataEntry) end
     windowFrame.detail = dataEntry
 
     local iconTex = CreateFrame("Button", nil, dataEntry)
@@ -2652,10 +3318,111 @@ function RecipeBrowserWindow.positionProfessionSideTabs()
     ns.UpdateTabChecks()
 end
 
+-- An enchant target can already have a count while its name is still missing.
+-- The base Init finishes before either the saved allocation or the flyout calls SetItem.
+do
+    local hookedBase
+
+    local function read(fn, ...)
+        if type(fn) ~= "function" then return nil end
+        local ok, value = pcall(fn, ...)
+        if ok and not (issecretvalue and issecretvalue(value)) then return value end
+    end
+
+    local function usableName(name)
+        if type(name) == "string" and name ~= "" and name ~= RETRIEVING_ITEM_INFO then return name end
+    end
+
+    local function guardEnchantSlot(slot)
+        local mixin = ProfessionsEnchantSlotMixin
+        if not slot or not mixin or type(mixin.UpdateAllocationText) ~= "function"
+            or slot.UpdateAllocationText ~= mixin.UpdateAllocationText then return end
+
+        local original = slot.UpdateAllocationText
+        local pending
+
+        local function stopWaiting()
+            local request = pending
+            pending = nil
+            if not request then return end
+            if request.timer then request.timer:Cancel() end
+            if request.cancel then request.cancel() end
+        end
+
+        local function draw(id, placeholder)
+            local name = usableName(read(C_Item and C_Item.GetItemNameByID, id))
+                or usableName(read(queryItemInfoAPI, id))
+            local count = read(ItemUtil and ItemUtil.GetCraftingReagentCount, id) or read(queryItemCountAPI, id)
+            local text = name or placeholder
+            if type(count) == "number" and TRADESKILL_REAGENT_COUNT then
+                text = TRADESKILL_REAGENT_COUNT:format(count, 1) .. " " .. text
+            end
+            slot:SetNameText(text)
+            return name
+        end
+
+        function slot:UpdateAllocationText(...)
+            local item = self.allocationItem
+            if not item or usableName(read(item.GetItemName, item)) then
+                stopWaiting()
+                return original(self, ...)
+            end
+
+            local id = read(item.GetItemID, item)
+            if type(id) ~= "number" or id <= 0 then
+                stopWaiting()
+                self:SetNameText(UNKNOWN or L.loadingInfo)
+                return
+            end
+            if draw(id, L.loadingInfo) then
+                stopWaiting()
+                return
+            end
+            if pending and pending.item == item and pending.id == id then return end
+            stopWaiting()
+
+            -- Load by ID even when the original bag location has become invalid.
+            local request = { item = item, id = id }
+            pending = request
+            local function finish(loaded)
+                if pending ~= request then return end
+                if loaded then request.cancel = nil end
+                stopWaiting()
+                if slot.allocationItem == item and read(item.GetItemID, item) == id then
+                    if usableName(read(item.GetItemName, item)) then
+                        original(slot)
+                    else
+                        draw(id, "#" .. id)
+                    end
+                end
+            end
+            local target = read(Item and Item.CreateFromItemID, Item, id)
+            if target then
+                request.cancel = read(target.ContinueWithCancelOnItemLoad, target, function() finish(true) end)
+            end
+            if pending == request then
+                if not request.cancel then RecipeBrowserWindow.requestItem(id) end
+                request.timer = C_Timer.NewTimer(5, function() finish(false) end)
+            end
+        end
+    end
+
+    function RecipeBrowserWindow.watchEnchantSlot()
+        local base = ProfessionsRecipeSlotBaseMixin
+        if base and type(base.Init) == "function" and base ~= hookedBase then
+            hooksecurefunc(base, "Init", guardEnchantSlot)
+            hookedBase = base
+        end
+        local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+        guardEnchantSlot(page and page.SchematicForm and page.SchematicForm.enchantSlot)
+    end
+end
+
 -- profession windows already hooked (kept here: a field written on the game's frame would taint it)
 local hookedHosts = setmetatable({}, { __mode = "k" })
 
 function RecipeBrowserWindow.onProfessionsFrameReady()
+    RecipeBrowserWindow.watchEnchantSlot()
     -- hook whichever profession windows this client has (each only once)
     for _, frameName in ipairs(HOST_FRAME_NAMES) do
         local hostFrame = _G[frameName]
@@ -2707,9 +3474,12 @@ pcall(eventFrame.RegisterEvent, eventFrame, "CRAFT_SHOW")
 eventFrame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON then
+            RecipeBrowserWindow.watchEnchantSlot()
             bootstrapDB()
             if ns.RegisterBlizzardSettings then ns.RegisterBlizzardSettings() end
             if ns.RecipeCatalogIndex.loadSharedData then ns.RecipeCatalogIndex.loadSharedData() end
+        elseif arg1 == "Blizzard_ProfessionsTemplates" then
+            RecipeBrowserWindow.watchEnchantSlot()
         elseif arg1 == "Blizzard_Professions" or arg1 == "Blizzard_TradeSkillUI" or arg1 == "Blizzard_CraftUI" then
             RecipeBrowserWindow.onProfessionsFrameReady()
         end

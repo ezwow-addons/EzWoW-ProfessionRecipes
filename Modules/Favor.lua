@@ -154,6 +154,12 @@ function Favor.CostOf(text)
     return tonumber(n)
 end
 
+function Favor.RecipeCost(recipe, source)
+    local catalog = ns.CurrencyRewards
+    local data = catalog and catalog.favor.recipeItems[recipe[ns.R_SPELL]]
+    return Favor.CostOf(source) or (data and data[3])
+end
+
 -- the way to `need` favor: { route (best), routes, need, have, left, crates, cost } (crates / cost only when the
 -- best route's favor is known); nil when there is no crate data
 function Favor.Plan(need)

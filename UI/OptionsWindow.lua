@@ -45,6 +45,7 @@ function SettingsDialog.openDonateDialog()
         ns.UIKit:ApplyBackdrop(windowFrame, 1, 1)
         windowFrame:SetBackdropColor(unpack(Theme.bg))
         windowFrame:SetBackdropBorderColor(unpack(Theme.accent))
+        if ns.Skin then ns.Skin.Window(windowFrame) end
 
         local titleStr = windowFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         titleStr:SetPoint("TOP", windowFrame, "TOP", 0, -12)
@@ -66,6 +67,7 @@ function SettingsDialog.openDonateDialog()
         ns.UIKit:ApplyBackdrop(inputBox, 1, 1)
         inputBox:SetBackdropColor(0.047, 0.067, 0.086, 0.96)
         inputBox:SetBackdropBorderColor(unpack(Theme.border))
+        if ns.Skin then ns.Skin.Input(inputBox) end
         inputBox:SetText(DONATE_URL)
         inputBox:SetScript("OnEditFocusGained", function(self)
             self:SetBackdropBorderColor(unpack(Theme.accent))
@@ -105,6 +107,7 @@ function SettingsDialog.buildRadioGroup(parent, items, getter, setter, descKey)
     local radioOptionGroup = {}
     for index, itVal in ipairs(items) do
         local checkWidget = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+        if ns.Skin then ns.Skin.Check(checkWidget) end
         checkWidget:SetSize(22, 22)
         local labelRegion = checkWidget.Text or checkWidget.text
         if not labelRegion then
@@ -149,6 +152,7 @@ function SettingsDialog.buildSettings()
     ns.UIKit:ApplyBackdrop(windowFrame, 1, 1)
     windowFrame:SetBackdropColor(unpack(Theme.bg))
     windowFrame:SetBackdropBorderColor(unpack(Theme.border))
+    if ns.Skin then ns.Skin.Window(windowFrame) end
     ns.settingsFrame = windowFrame
     windowFrame:SetSize(420, 462)
     windowFrame:SetPoint("CENTER")
@@ -174,6 +178,7 @@ function SettingsDialog.buildSettings()
     accentLine:SetPoint("BOTTOMRIGHT", top, "BOTTOMRIGHT", 0, 0)
     accentLine:SetHeight(2)
     accentLine:SetColorTexture(unpack(Theme.accent))
+    if ns.Skin then ns.Skin.Header(top, accentLine) end
 
     local titleIcon = top:CreateTexture(nil, "ARTWORK")
     titleIcon:SetSize(28, 28)
@@ -210,6 +215,7 @@ function SettingsDialog.buildSettings()
         lnVal:SetPoint("TOPLEFT", windowFrame, "TOPLEFT", 20, yOffset - 18)
         lnVal:SetPoint("TOPRIGHT", windowFrame, "TOPRIGHT", -20, yOffset - 18)
         lnVal:SetHeight(1)
+        if ns.Skin then ns.Skin.Section(labelRegion) end
         return labelRegion
     end
 
@@ -293,6 +299,7 @@ function SettingsDialog.buildSettings()
     minus:SetPoint("RIGHT", plus, "LEFT", -6, 0)
 
     local tipCheck = CreateFrame("CheckButton", nil, windowFrame, "UICheckButtonTemplate")
+    if ns.Skin then ns.Skin.Check(tipCheck) end
     tipCheck:SetSize(24, 24)
     tipCheck:SetPoint("TOPLEFT", 18, -342 + LANG_ROWS_SAVED)
     local tipText = tipCheck.Text or tipCheck.text or tipCheck:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -312,6 +319,7 @@ function SettingsDialog.buildSettings()
 
     -- craft cost line on item tooltips (Modules/Leveling.lua CraftCost)
     local costCheck = CreateFrame("CheckButton", nil, windowFrame, "UICheckButtonTemplate")
+    if ns.Skin then ns.Skin.Check(costCheck) end
     costCheck:SetSize(24, 24)
     costCheck:SetPoint("TOPLEFT", 18, -368 + LANG_ROWS_SAVED)
     local costText = costCheck.Text or costCheck.text or costCheck:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

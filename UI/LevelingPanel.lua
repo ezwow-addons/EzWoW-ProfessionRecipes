@@ -480,6 +480,7 @@ local function makeBox(parent)
     ns.UIKit:ApplyBackdrop(box)
     box:SetBackdropColor(unpack(Theme.bgSub))
     box:SetBackdropBorderColor(unpack(Theme.border))
+    if ns.Skin then ns.Skin.Card(box) end
     box:EnableMouseWheel(true)
     if box.SetClipsChildren then box:SetClipsChildren(true) end
     box.rows = {}
@@ -1421,6 +1422,7 @@ function Panel.Build()
     ns.UIKit:ApplyBackdrop(frame)
     frame:SetBackdropColor(unpack(Theme.bg))
     frame:SetBackdropBorderColor(unpack(Theme.border))
+    if ns.Skin then ns.Skin.Window(frame) end
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", function(self) if not self.docked then self:StartMoving() end end)
     frame:SetScript("OnDragStop", function(self)
@@ -1442,6 +1444,7 @@ function Panel.Build()
     line:SetPoint("TOPRIGHT", band, "BOTTOMRIGHT")
     line:SetHeight(2)
     line:SetColorTexture(unpack(Theme.accent))
+    if ns.Skin then ns.Skin.Header(frame, line, band) end
     frame.icon = frame:CreateTexture(nil, "OVERLAY")
     frame.icon:SetSize(20, 20)
     frame.icon:SetPoint("LEFT", band, "LEFT", 8, 0)
@@ -1465,6 +1468,7 @@ function Panel.Build()
     ns.UIKit:ApplyBackdrop(menu)
     menu:SetBackdropColor(0.071, 0.094, 0.122, 0.97)
     menu:SetBackdropBorderColor(unpack(Theme.border))
+    if ns.Skin then ns.Skin.Card(menu) end
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:EnableMouse(true)
     menu:Hide()
@@ -1482,6 +1486,7 @@ function Panel.Build()
     ns.UIKit:ApplyBackdrop(bar)
     bar:SetBackdropColor(0.047, 0.067, 0.086, 0.96)
     bar:SetBackdropBorderColor(unpack(Theme.border))
+    if ns.Skin then ns.Skin.Input(bar) end
     bar.marks = {}
     for i = 1, #Leveling.TIERS do
         local mark = bar:CreateTexture(nil, "OVERLAY")
@@ -1533,6 +1538,7 @@ function Panel.Build()
         b:HookScript("OnLeave", GameTooltip_Hide)
     end
     local trainer = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
+    if ns.Skin then ns.Skin.Check(trainer) end
     trainer:SetSize(22, 22)
     trainer:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -150, y1)
     local trainerLabel = trainer.Text or trainer.text or trainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
